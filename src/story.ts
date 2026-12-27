@@ -196,6 +196,8 @@ export class StoryPlayer {
       const response = await get(this.url(path), { signal });
       if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
       const blob = await response.blob();
+      // Disposal may have cleared the cache while the body was being read.
+      signal.throwIfAborted();
       url = this.urls.get(path) ?? URL.createObjectURL(blob);
     }
     // The tracks of the story starting now are the latest, so the oldest
