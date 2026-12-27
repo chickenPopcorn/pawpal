@@ -1829,6 +1829,27 @@ describe("stamps", () => {
     expect(readStamps()).toEqual({ 9: "2026-10-20" });
   });
 
+  it("keeps each signed-in learner's local stamps separate", () => {
+    store.set("cadence:owner", JSON.stringify("learner-a"));
+    stampPage(9, new Date(2026, 9, 20));
+    store.set("cadence:owner", JSON.stringify("learner-b"));
+    expect(readStamps()).toEqual({});
+    stampPage(11, new Date(2026, 9, 21));
+    store.set("cadence:owner", JSON.stringify("learner-a"));
+    expect(readStamps()).toEqual({ 9: "2026-10-20" });
+  });
+
+  it("leaves legacy stamps unassigned and uses the mounted learner during a switch", () => {
+    const legacy = JSON.stringify({ 9: "2026-10-20" });
+    store.set("cadence:workbook-3:stamps", legacy);
+    store.set("cadence:owner", JSON.stringify("learner-b"));
+    expect(readStamps("learner-a")).toEqual({});
+    stampPage(11, new Date(2026, 9, 21), "learner-a");
+    expect(readStamps("learner-a")).toEqual({ 11: "2026-10-21" });
+    expect(readStamps("learner-b")).toEqual({});
+    expect(store.get("cadence:workbook-3:stamps")).toBe(legacy);
+  });
+
   it("skips stored stamps that are not days", () => {
     store.set(
       "cadence:workbook-3:stamps",

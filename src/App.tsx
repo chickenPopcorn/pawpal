@@ -516,9 +516,11 @@ const KeyboardHelp = memo(function KeyboardHelp({
   );
 });
 export function App({
+  userId,
   email,
   onSignOut,
 }: {
+  userId: string;
   email: string;
   onSignOut: () => void;
 }) {
@@ -527,7 +529,7 @@ export function App({
     [busy, setBusy] = useState(false);
   // The open Music Workbook 3 page, which takes the studio's place.
   const [workbookPage, setWorkbookPage] = useState<number | null>(null),
-    [stamps, setStamps] = useState(readStamps);
+    [stamps, setStamps] = useState(() => readStamps(userId));
   const openPage = useCallback((page: number) => {
     // The workbook and the song never sound together.
     studio.pause();
@@ -542,16 +544,19 @@ export function App({
     setWorkbookPage(null);
     selectSong(song);
   }, []);
-  const finishPage = useCallback((page: number) => {
-    const { stamps, saved } = stampPage(page);
-    // Unsaved stamps from earlier in this session stay too.
-    setStamps((current) => ({ ...current, ...stamps }));
-    if (!saved) {
-      studio.storageNotice =
-        "Browser storage is full or blocked. Workbook stamps will last for this session.";
-      studio.emit();
-    }
-  }, []);
+  const finishPage = useCallback(
+    (page: number) => {
+      const { stamps, saved } = stampPage(page, new Date(), userId);
+      // Unsaved stamps from earlier in this session stay too.
+      setStamps((current) => ({ ...current, ...stamps }));
+      if (!saved) {
+        studio.storageNotice =
+          "Browser storage is full or blocked. Workbook stamps will last for this session.";
+        studio.emit();
+      }
+    },
+    [userId],
+  );
   const leaveWorkbook = useCallback(() => setWorkbookPage(null), []);
   const workbook = useMemo(
     () => ({

@@ -27,6 +27,7 @@ function Root() {
     return (
       <App
         key={current.userId}
+        userId={current.userId}
         email={current.email}
         onSignOut={() => void signOut()}
       />

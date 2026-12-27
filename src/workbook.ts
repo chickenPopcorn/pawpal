@@ -2242,9 +2242,11 @@ export class ControlKeys {
 
 /** Finished pages and the day each was finished (YYYY-MM-DD), in this browser. */
 export type Stamps = Record<number, string>;
-const STAMPS_KEY = "workbook-3:stamps";
-export function readStamps(): Stamps {
-  const saved = read<unknown>(STAMPS_KEY, {});
+const stampsKey = (owner: string | null) => {
+  return owner ? `workbook-3:stamps:${owner}` : "workbook-3:stamps";
+};
+export function readStamps(owner = read<string | null>("owner", null)): Stamps {
+  const saved = read<unknown>(stampsKey(owner), {});
   if (!saved || typeof saved !== "object" || Array.isArray(saved)) return {};
   return Object.fromEntries(
     Object.entries(saved).filter(
@@ -2256,9 +2258,13 @@ export function readStamps(): Stamps {
   );
 }
 /** Stamp `page` with today. Returns the stamps, and whether they were saved. */
-export function stampPage(page: number, now = new Date()) {
-  const stamps = { ...readStamps(), [page]: localDay(now) };
-  return { stamps, saved: write(STAMPS_KEY, stamps) };
+export function stampPage(
+  page: number,
+  now = new Date(),
+  owner = read<string | null>("owner", null),
+) {
+  const stamps = { ...readStamps(owner), [page]: localDay(now) };
+  return { stamps, saved: write(stampsKey(owner), stamps) };
 }
 const MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(" ");
 /** A stamp's day as the teacher's stamp prints it: OCT 20 2026. */
