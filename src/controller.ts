@@ -177,7 +177,9 @@ export class Studio {
     return new MidiConnection({
       onMessage: (data, time) => this.receive(data, time),
       onReset: () => {
-        this.input.clear();
+        // A disconnected device cannot send the releases workbook games await.
+        if (this.destroyed) this.input.clear();
+        else this.releaseKeys();
         if (this.settings.mode !== "listen") {
           if (this.playing || this.playbackPending) {
             this.pause();
@@ -1146,6 +1148,7 @@ export class Studio {
    * sounding on a MIDI output.
    */
   releaseKeys() {
+    this.virtualRequests.clear();
     const down = [...this.input.down],
       time = performance.now();
     for (const pitch of down) this.midi.player.keyUp(pitch);
