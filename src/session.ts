@@ -182,7 +182,7 @@ async function endSession(sync: CloudSync) {
       throw error;
     await sync.signOut({ force: true });
   }
-  claim.give();
+  if (cloud === sync || loading === sync) claim.give();
 }
 
 export async function signOut() {

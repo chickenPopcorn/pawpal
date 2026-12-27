@@ -648,6 +648,7 @@ export class CloudSync implements SyncHooks {
     }
     // A forced sign-out follows one that already tried to upload.
     if (!force) await this.flush();
+    if (this.stopped || this.detached) return;
     if (this.pending && !force) throw new UnsentChangesError();
     // No time limit: the request cannot be cancelled, so a timeout could
     // report failure and then sign out later anyway. Only this browser signs
@@ -655,6 +656,9 @@ export class CloudSync implements SyncHooks {
     const { error } = await this.client.auth.signOut({ scope: "local" });
     if (error) throw error;
     this.stop();
-    clearAccountData();
+    // A different tab may have opened a new studio while sign-out waited.
+    const currentOwner = read<string | null>("owner", null);
+    if ((!currentOwner || currentOwner === this.userId) && !this.detached)
+      clearAccountData();
   }
 }
