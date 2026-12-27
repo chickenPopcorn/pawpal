@@ -16,6 +16,14 @@ import {
   type PracticeSession,
 } from "./practiceLog";
 
+// A first pull can fail between storing the first account row and the
+// upload queue. Only the same account may retry adoption of earlier data.
+function localOwner() {
+  return (
+    read<string | null>("owner", null) ?? read<string | null>("adopting", null)
+  );
+}
+
 /** A burst of saves within this time becomes one upload. */
 const DEBOUNCE_MS = 2000;
 /** A failed upload is tried again after this long. */
@@ -205,7 +213,8 @@ export class CloudSync implements SyncHooks {
     // Another account's settings and progress must not show in, or upload
     // to, this one.
     const owner = read<string | null>("owner", null);
-    if (owner && owner !== this.userId && !clearAccountData())
+    const previous = localOwner();
+    if (previous && previous !== this.userId && !clearAccountData())
       throw new BrowserStorageError();
     // The first account on this browser takes what was saved here before
     // sign-in existed, where the account has nothing for it.
@@ -227,6 +236,8 @@ export class CloudSync implements SyncHooks {
     // A newer sign-in replaced this one while it loaded: change nothing.
     if (this.stopped) throw new Error("This sign-in was replaced.");
 
+    // Mark even a switch that just cleared the previous owner's data.
+    if (owner !== this.userId) store("adopting", this.userId);
     const localSettings = read<Settings | null>("settings", null);
     if (settings.data) {
       this.syncedSettings = canon(settings.data.data);
@@ -293,6 +304,7 @@ export class CloudSync implements SyncHooks {
     // longer adopts, and only the queue would keep what this one adopted.
     if (!this.savePending()) throw new BrowserStorageError();
     store("owner", this.userId);
+    remove("adopting");
     this.loaded = true;
     if (this.pending) this.schedule(0);
   }
@@ -642,7 +654,7 @@ export class CloudSync implements SyncHooks {
     // tell which of its sessions the account has, and sign-out clears them:
     // send them all first. The account keeps the larger copy of each.
     // A failed account switch can leave another learner's sessions here.
-    const owner = read<string | null>("owner", null);
+    const owner = localOwner();
     if (
       !force &&
       !this.loaded &&
@@ -665,7 +677,7 @@ export class CloudSync implements SyncHooks {
     if (error) throw error;
     this.stop();
     // A different tab may have opened a new studio while sign-out waited.
-    const currentOwner = read<string | null>("owner", null);
+    const currentOwner = localOwner();
     if ((!currentOwner || currentOwner === this.userId) && !this.detached)
       clearAccountData();
   }
