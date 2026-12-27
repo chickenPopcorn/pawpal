@@ -90,7 +90,8 @@ Each page is a game played on the piano:
 
 The steps go in the book's order; a wrong key gets a hint, and after two
 misses the letter names appear on the keys. A finished page gets a date
-stamp, kept in this browser.
+stamp, kept in this browser separately for each signed-in learner. Older stamps
+that have no recorded owner stay in browser storage and are hidden from signed-in learners.
 
 Once a page is open, the piano does everything, so the child never needs the
 mouse:
