@@ -2198,3 +2198,10 @@ footer a {
     display: none;
   }
 }
+.sheet-finger {
+  fill: currentColor;
+  stroke: none;
+  font:
+    700 12px system-ui,
+    sans-serif;
+}

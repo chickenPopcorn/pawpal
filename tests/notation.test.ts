@@ -6,6 +6,7 @@ import {
   pitchPosition,
   rhythmForBeats,
   scoreBeatAtX,
+  scoreSpacing,
   scoreTimeAtX,
   scoreViewport,
 } from "../src/notation";
@@ -43,6 +44,26 @@ function song(notes: Note[], duration: number): Song {
 }
 
 describe("sheet timeline beat clock", () => {
+  it("widens only crowded measures and inverts pointer positions through a width change", () => {
+    const piece = song(
+      [note("a", 2, 2.125), note("b", 2.125, 2.25), note("last", 10, 10.5)],
+      12,
+    );
+    const score = buildScore(piece);
+    const base = scoreViewport(0, 6, score.meter).measureWidth;
+    const spacing = scoreSpacing(score, piece, base);
+    expect(spacing.at(1)).toBe(base);
+    expect(spacing.at(2) - spacing.at(1)).toBeGreaterThan(base);
+    expect(spacing.at(3) - spacing.at(2)).toBeCloseTo(base);
+    for (const beat of [0, 3.99, 4, 4.25, 7.99, 8, 12, 20]) {
+      const view = scoreViewport(beat, 6, score.meter, 3, 960, spacing);
+      const x =
+        112 + spacing.at(beat / 4) - spacing.at(view.first) - view.offset;
+      expect(
+        scoreTimeAtX(x, { ...view, meter: score.meter }, score.clock, 0, 12),
+      ).toBeCloseTo(beat / 2);
+    }
+  });
   it("uses MIDI's default tempo before the first change", () => {
     const clock = createBeatClock(480, [
       { tick: 480, microseconds: 1_000_000 },
