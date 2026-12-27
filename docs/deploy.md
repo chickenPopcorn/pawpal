@@ -50,6 +50,26 @@ repository admin turns it on:
 4. Save the ruleset. Pull requests then show **Merge when ready**, which adds
    them to the queue.
 
+## Review gate triggers
+
+The Codex review gate uses GitHub's public repository defaults. When **Practice
+engine checks** is requested for a pull request, a read-only job looks up the
+open PR targeting `main` by source repository, branch and commit. This also
+works when GitHub omits the PR list on a fork run. A missing or ambiguous
+match skips publication. Push and merge group runs are ignored.
+
+The publisher checks the current PR head again before writing a status. Both
+jobs use default-branch code. They do not load the PR's artifacts, caches or
+scripts. Keep the workflow name and the path in `resolveReviewPull` in sync
+when renaming `.github/workflows/checks.yml`. The trigger covers opening,
+reopening, new commits, ready-for-review and edits, including base changes.
+Editing a PR description can therefore start another build.
+
+Review comments refresh the same gate as results arrive. To recheck a PR
+manually, run **Codex review gate** on the default branch with the PR number.
+This rechecks the existing reviews. It does not request a new review or
+override a failing result.
+
 ## Security review receipts
 
 Some Codex Security Review runs complete with blank findings flags in the
