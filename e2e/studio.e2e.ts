@@ -61,15 +61,14 @@ test("searching finds a song in another book", async ({ page }) => {
     "false",
   );
 
-  await page.getByRole("searchbox", { name: "Search songs" }).fill("o'clock");
+  await page.getByRole("searchbox", { name: /Search songs/ }).fill("o'clock");
   await expect(book(page, "Music Lesson Book 3")).toHaveAttribute(
     "aria-expanded",
     "true",
   );
   await expect(song(page, "Dancing Raindrops")).toBeHidden();
-  await expect(
-    page.locator("#library-recital-3").getByText("No matches in this book."),
-  ).toBeVisible();
+  await expect(page.locator("#library-recital-3")).toHaveCount(0);
+  await expect(page.locator(".library-results")).toContainText("1 result");
 
   await song(page, "Five O'Clock").click();
   await expect(songTitle(page)).toHaveText(/Five O'Clock/);
@@ -226,4 +225,20 @@ test("a paused Rhythm miss starts its own replay loop", async ({ page }) => {
     page.getByRole("button", { name: "Loop passage" }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(play).toBeInViewport();
+});
+
+test("phone startup puts the current piece and input help in reach", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const resume = page.getByRole("button", { name: "Resume practice" });
+  await expect(resume).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".keyboard-help summary")).toBeInViewport();
+  await expect(page.locator(".fullscreen-toggle")).toContainText(
+    "Full screen & play",
+  );
+  await resume.click();
+  await expect(page.locator(".play")).toContainText("Pause");
+  await expect(page.locator(".play")).toBeInViewport();
 });

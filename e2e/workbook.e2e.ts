@@ -176,3 +176,27 @@ for (const [width, height] of [
     },
   );
 }
+
+test("find a workbook activity, continue to the next page, and return to the song", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const search = page.getByRole("searchbox");
+  await search.fill("unlisted activity");
+  await expect(page.getByText("No matches", { exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(search).toBeFocused();
+  await search.fill("Crayon Keys");
+  await expect(page.locator(".library-results")).toContainText("8 results");
+  await page.getByRole("button", { name: /^Page 9 ·/ }).click();
+  await page.keyboard.press("s");
+  await page.keyboard.press("x");
+  await page.getByRole("button", { name: /Next page/ }).click();
+  await expect(page.locator(".kicker")).toContainText("Page 10");
+  await page.keyboard.press("2");
+  await page.keyboard.press("s");
+  await page.keyboard.press("x");
+  await page.getByRole("button", { name: "Back to song" }).click();
+  await expect(page.locator(".play")).toBeFocused();
+  await expect(page.locator("h1")).toContainText("Dancing Raindrops");
+});

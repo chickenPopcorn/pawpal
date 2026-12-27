@@ -124,7 +124,8 @@ describe("workbook page", () => {
     expect(text(".roll-actions")).toBe("Step 2 of 2");
     await tap(50);
     expect(text(".workbook-prompt")).toBe("Page 9 is done");
-    expect(text(".roll-actions")).toBe("Next: page 10 (E2)");
+    expect(text(".roll-actions")).toContain("Next page · 10");
+    expect(text(".roll-actions")).toContain("Back to song");
     expect(props.onFinish).toHaveBeenCalledWith(9);
     await render({ stamp: "2026-10-20" });
     expect(text(".workbook-stamp-date")).toBe("OCT 20 2026");

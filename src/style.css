@@ -1593,15 +1593,17 @@ h1 {
   color: #7d553f;
 }
 .keyboard-help {
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--line);
   color: var(--muted);
   font-size: var(--text-sm);
 }
 .keyboard-help summary {
   cursor: pointer;
 }
-.keyboard-help summary span {
-  color: var(--muted);
-  margin-left: 9px;
+.keyboard-help summary {
+  width: fit-content;
+  color: var(--accent-text);
 }
 .keyboard-help p {
   line-height: 1.8;
@@ -2137,11 +2139,9 @@ footer a {
   font-size: 16px;
   line-height: 1;
 }
-/* Just the icon outside full screen: a square like the transport buttons. */
+/* Keep the playback promise visible without relying on hover. */
 .work-main:not(.piano-expanded) .fullscreen-toggle {
-  justify-content: center;
-  width: 40px;
-  padding: 0;
+  padding-inline: 10px;
 }
 .work-main.piano-expanded {
   position: fixed;
@@ -2374,4 +2374,59 @@ footer a {
   font:
     700 12px system-ui,
     sans-serif;
+}
+.library-results {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-basis: 100%;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  margin: 6px 0;
+}
+.library-results button {
+  color: var(--accent-text);
+  min-height: 32px;
+}
+.workbook-roll .roll-actions {
+  flex-wrap: wrap;
+  white-space: normal;
+  gap: 6px;
+}
+.workbook-roll .roll-actions button {
+  min-height: 36px;
+}
+.mobile-resume {
+  display: none;
+}
+@media (max-width: 700px) {
+  .mobile-resume {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px 4px;
+    border-top: 1px solid var(--line);
+  }
+  .mobile-resume span {
+    min-width: 0;
+    flex: 1;
+  }
+  .mobile-resume strong {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .mobile-resume small {
+    display: block;
+    color: var(--muted);
+    font-size: var(--text-xs);
+  }
+  .mobile-resume button {
+    min-height: 44px;
+  }
+  .keyboard-help {
+    padding: 10px 16px;
+  }
 }

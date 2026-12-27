@@ -18,7 +18,9 @@ const songMatches = (song: Song, term: string) =>
     `${song.title} ${bookForSong(song).title} ${song.lesson?.composer ?? song.source?.composer ?? ""}`,
   ).includes(term);
 const pageMatches = (page: WorkbookPage, term: string) =>
-  searchText(`page ${page.page} ${page.title}`).includes(term);
+  searchText(
+    `page ${page.page} ${page.title} ${gameName(page)} ${WORKBOOK_TITLE}`,
+  ).includes(term);
 const allBooks = (open: boolean) =>
   Object.fromEntries(books.map(({ id }) => [id, open])) as Record<
     SongBook,
@@ -44,6 +46,7 @@ export const SongLibrary = memo(function SongLibrary({
     onSelect(page: number): void;
   };
 }) {
+  const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   // Books start folded, even for the restored song; a later song change opens
   // that song's book.
@@ -72,14 +75,22 @@ export const SongLibrary = memo(function SongLibrary({
   const term = searchText(query.trim());
   const groups = books.map((book) => ({
     ...book,
-    songs: songsInBook(songs, book.id),
+    songs: songsInBook(songs, book.id).filter((song) =>
+      songMatches(song, term),
+    ),
   }));
   const classes = groups.filter((group) => group.collection === "classes");
   const others = groups.filter((group) => group.collection !== "classes");
+  const pages = workbook?.pages.filter((page) => pageMatches(page, term)) ?? [];
+  const count = groups.reduce(
+    (sum, group) => sum + group.songs.length,
+    pages.length,
+  );
   const section = (group: (typeof groups)[number]) => {
     // The site ships before the new book appears in the shared index.
     if (group.id === "nutcracker" && !group.songs.length) return null;
-    const visible = group.songs.filter((song) => songMatches(song, term));
+    const visible = group.songs;
+    if (term && !visible.length) return null;
     return (
       <section className="library-section" key={group.id}>
         <button
@@ -125,11 +136,7 @@ export const SongLibrary = memo(function SongLibrary({
               </button>
             ))}
             {!visible.length && (
-              <p className="library-empty">
-                {term
-                  ? "No matches in this book."
-                  : "No songs in this book yet."}
-              </p>
+              <p className="library-empty">No songs in this book yet.</p>
             )}
           </div>
         </div>
@@ -140,15 +147,18 @@ export const SongLibrary = memo(function SongLibrary({
     <>
       <div className="nav-label">
         {CLASSES_TITLE}{" "}
-        <span>
-          {classes.reduce((sum, group) => sum + group.songs.length, 0)}
-        </span>
+        {!term && (
+          <span>
+            {classes.reduce((sum, group) => sum + group.songs.length, 0)}
+          </span>
+        )}
       </div>
       <input
+        ref={search}
         type="search"
         className="library-search"
-        aria-label="Search songs"
-        placeholder="Find a song…"
+        aria-label="Search songs and workbook pages"
+        placeholder="Songs or pages…"
         value={query}
         onChange={(event) => {
           const value = event.target.value;
@@ -159,8 +169,29 @@ export const SongLibrary = memo(function SongLibrary({
           }
         }}
       />
+      {term && (
+        <div className="library-results">
+          <span role="status">
+            {count === 0
+              ? "No matches"
+              : count === 1
+                ? "1 result"
+                : `${count} results`}
+          </span>
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => {
+              setQuery("");
+              search.current?.focus();
+            }}
+          >
+            Clear
+          </button>
+        </div>
+      )}
       {classes.map(section)}
-      {workbook && (
+      {workbook && (!term || pages.length > 0) && (
         <section className="library-section">
           <button
             className="library-section-toggle"
@@ -179,33 +210,28 @@ export const SongLibrary = memo(function SongLibrary({
               {WORKBOOK_TITLE}
             </span>
             <span className="library-section-count" aria-hidden="true">
-              {workbook.pages.length}
+              {pages.length}
             </span>
           </button>
           <div id="library-workbook-3" hidden={!workbookOpen}>
             <div className="library-songs" aria-label={WORKBOOK_TITLE}>
-              {workbook.pages
-                .filter((page) => pageMatches(page, term))
-                .map((page) => {
-                  const day = workbook.stamps[page.page];
-                  return (
-                    <button
-                      key={page.page}
-                      className="song"
-                      aria-pressed={page.page === workbook.selected}
-                      onClick={() => workbook.onSelect(page.page)}
-                    >
-                      {`Page ${page.page} · ${page.title}`}
-                      <small>
-                        {gameName(page)}
-                        {day ? ` · Done ${stampText(day)}` : ""}
-                      </small>
-                    </button>
-                  );
-                })}
-              {!workbook.pages.some((page) => pageMatches(page, term)) && (
-                <p className="library-empty">No matches in this book.</p>
-              )}
+              {pages.map((page) => {
+                const day = workbook.stamps[page.page];
+                return (
+                  <button
+                    key={page.page}
+                    className="song"
+                    aria-pressed={page.page === workbook.selected}
+                    onClick={() => workbook.onSelect(page.page)}
+                  >
+                    {`Page ${page.page} · ${page.title}`}
+                    <small>
+                      {gameName(page)}
+                      {day ? ` · Done ${stampText(day)}` : ""}
+                    </small>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </section>
