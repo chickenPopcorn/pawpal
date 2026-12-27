@@ -209,3 +209,21 @@ test("Play reveals the first left-hand target and Wait gives pitch guidance at l
   await page.keyboard.press("b");
   await expect(page.locator(".roll-caption")).not.toContainText("You played");
 });
+
+test("a paused Rhythm miss starts its own replay loop", async ({ page }) => {
+  await page.goto("/");
+  await mode(page, "Rhythm").click();
+  await page.getByRole("button", { name: "Loop passage" }).click();
+  const play = page.locator(".play");
+  await play.click();
+  const replay = page.getByRole("button", { name: /^Replay G3 at/ }).first();
+  await expect(replay).toBeVisible({ timeout: 10000 });
+  await play.click();
+  await expect(play).toContainText("Play");
+  await replay.click();
+  await expect(play).toContainText("Pause");
+  await expect(
+    page.getByRole("button", { name: "Loop passage" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(play).toBeInViewport();
+});

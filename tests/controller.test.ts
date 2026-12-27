@@ -2406,3 +2406,57 @@ describe("key listeners", () => {
     expect(times).toEqual([(env.now - 0.5) * 1000, (env.now - 0.2) * 1000]);
   });
 });
+
+describe("Replay around a Rhythm miss", () => {
+  it.each([true, false])(
+    "restarts a paused passage once with loop initially %s",
+    async (loop) => {
+      const studio = create(
+        song([
+          [60, 1.5],
+          [64, 3.5],
+        ]),
+      );
+      studio.mode("rhythm");
+      studio.loop(loop);
+      await studio.play();
+      advance(studio, 2);
+      studio.pause();
+      const misses = studio.practice.recentMisses;
+      expect(misses).toHaveLength(1);
+      const attempts = studio.progress.attempts;
+      await studio.play(misses[0].at);
+      expect(studio.playing).toBe(true);
+      expect(studio.progress.attempts).toBe(attempts + 1);
+      expect(studio.transport.loop).toEqual([0.5, 3.5]);
+      expect(studio.position).toBe(0.5);
+      expect(studio.practice.recentMisses).toHaveLength(0);
+      advance(studio, 0.25);
+      expect(studio.position).toBeCloseTo(0.75);
+    },
+  );
+  it("keeps the old review and passage on preparation failure", async () => {
+    const studio = create(song([[60, 0.5]]));
+    studio.mode("rhythm");
+    await studio.play();
+    advance(studio, 1);
+    studio.pause();
+    const before = studio.practice;
+    vi.mocked(studio.audio.unlock).mockRejectedValueOnce(new Error("offline"));
+    await studio.play(0.5);
+    expect(studio.practice).toBe(before);
+    expect(studio.practice.recentMisses).toHaveLength(1);
+    expect(studio.loopEnd).toBe(4);
+    expect(studio.playing).toBe(false);
+  });
+  it("starts a single replay while running, clipped to the end of the song", async () => {
+    const studio = create(song([[60, 3]]));
+    studio.mode("rhythm");
+    await studio.play();
+    advance(studio, 3.5);
+    await studio.play(3);
+    expect(studio.progress.attempts).toBe(2);
+    expect(studio.transport.loop).toEqual([2, 4]);
+    expect(studio.playing).toBe(true);
+  });
+});
