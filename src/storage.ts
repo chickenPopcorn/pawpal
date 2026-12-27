@@ -236,6 +236,7 @@ export function clearAccountData() {
     }
     for (const key of keys) localStorage.removeItem(key);
     // Leave ownership in place if a partial cleanup needs to be retried.
+    localStorage.removeItem(storageKey("adopting"));
     localStorage.removeItem(storageKey("owner"));
     return true;
   } catch {

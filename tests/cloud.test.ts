@@ -287,6 +287,30 @@ describe("loading the account", () => {
     ]);
   });
 
+  it.each([null, OTHER])(
+    "never adopts a different account's partially stored first pull (prior owner %s)",
+    async (prior) => {
+      if (prior) write("owner", prior);
+      const a = backend();
+      a.settings = [{ data: { learnerName: "First learner" } }];
+      a.progress = [
+        { song_id: "one", data: { best: 95 } },
+        { song_id: "two", data: { best: 70 } },
+      ];
+      refusedKey = "cadence:progress:two";
+      await expect(
+        new CloudSync(client(a), USER).pull(),
+      ).rejects.toBeInstanceOf(BrowserStorageError);
+      refusedKey = "";
+      const b = backend();
+      await new CloudSync(client(b), OTHER).pull();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(b.upserts).toEqual([]);
+      expect(read("settings", null)).toBeNull();
+      expect(read("progress:one", null)).toBeNull();
+    },
+  );
+
   it("adopts again after a first pull that could not save its queue", async () => {
     const b = backend();
     write("progress:only-here", { best: 4 });
