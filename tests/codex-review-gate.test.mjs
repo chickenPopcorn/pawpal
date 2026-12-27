@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { runCodexReviewGate } from "../scripts/codex-review-gate.mjs";
+import {
+  runCodexReviewGate,
+  resolveReviewPull,
+} from "../scripts/codex-review-gate.mjs";
 
 const HEAD = "1".repeat(40);
 const OLD_HEAD = "2".repeat(40);
@@ -1808,5 +1811,79 @@ describe("Security Review issue-comment receipts", () => {
         state: "success",
       }),
     );
+  });
+});
+
+describe("review refresh from practice checks", () => {
+  const event = {
+    event: "pull_request",
+    path: ".github/workflows/checks.yml",
+    head_sha: HEAD,
+    head_branch: "topic",
+    head_repository: { id: 42, owner: { login: "contributor" } },
+    pull_requests: [],
+  };
+  const pr = {
+    number: 7,
+    state: "open",
+    base: { ref: "main" },
+    head: { sha: HEAD, ref: "topic", repo: { id: 42 } },
+  };
+  it("finds an open fork by source and SHA even with no attached pull requests", async () => {
+    const { context, github, run, publish, pullRequest } = setup([summary()]);
+    context.payload = { workflow_run: event };
+    github.rest.pulls.list = vi.fn();
+    github.paginate.mockResolvedValueOnce([pr]);
+    const number = await resolveReviewPull(github, context);
+    expect(number).toBe(7);
+    expect(github.paginate).toHaveBeenCalledWith(
+      github.rest.pulls.list,
+      expect.objectContaining({
+        head: "contributor:topic",
+        base: "main",
+        state: "open",
+      }),
+    );
+    Object.assign(pullRequest, pr);
+    await expect(
+      run({ resolvedNumber: String(number) }),
+    ).resolves.toMatchObject({
+      pullRequestNumber: 7,
+      sha: HEAD,
+      state: "success",
+    });
+    expect(publish).toHaveBeenCalled();
+  });
+  it.each([
+    { event: "push" },
+    { event: "merge_group" },
+    { path: ".github/workflows/other.yml" },
+    { head_repository: null },
+  ])("ignores unrelated events %j", async (change) => {
+    const { context, github } = setup();
+    context.payload = { workflow_run: { ...event, ...change } };
+    expect(await resolveReviewPull(github, context)).toBeUndefined();
+    expect(github.paginate).not.toHaveBeenCalled();
+  });
+  it.each([
+    [],
+    [pr, pr],
+    [{ ...pr, head: { ...pr.head, sha: OLD_HEAD } }],
+    [{ ...pr, head: { ...pr.head, repo: { id: 99 } } }],
+    [{ ...pr, base: { ref: "release" } }],
+  ])("ignores stale or ambiguous associations %#", async (...pulls) => {
+    const { context, github } = setup();
+    context.payload = { workflow_run: event };
+    github.paginate.mockResolvedValueOnce(pulls);
+    expect(await resolveReviewPull(github, context)).toBeUndefined();
+  });
+  it("does not overwrite a newer commit's status if the PR advances during lookup", async () => {
+    const { context, run, publish, pullRequest } = setup();
+    context.payload = { workflow_run: event };
+    Object.assign(pullRequest, { ...pr, head: { ...pr.head, sha: OLD_HEAD } });
+    await expect(run({ resolvedNumber: "7" })).resolves.toEqual({
+      skipped: true,
+    });
+    expect(publish).not.toHaveBeenCalled();
   });
 });
