@@ -307,6 +307,36 @@ describe("loading the account", () => {
     ]);
   });
 
+  it("stops an account switch if removing the old copy fails", async () => {
+    write("owner", OTHER);
+    write("settings", { learnerName: "Prior" });
+    write("progress:theirs", { best: 75 });
+    vi.spyOn(localStorage, "removeItem").mockImplementationOnce(() => {
+      throw new Error("blocked");
+    });
+    const b = backend();
+    const sync = new CloudSync(client(b), USER);
+    await expect(sync.pull()).rejects.toBeInstanceOf(BrowserStorageError);
+    expect(read("owner", null)).toBe(OTHER);
+    expect(b.upserts).toEqual([]);
+    await sync.pull();
+    expect(read("owner", null)).toBe(USER);
+    expect(read("progress:theirs", null)).toBeNull();
+  });
+
+  it("does not upload leftover practice from a failed account switch on sign-out", async () => {
+    write("owner", OTHER);
+    write("practice:old", practiceSession("old", 30));
+    vi.spyOn(localStorage, "removeItem").mockImplementationOnce(() => {
+      throw new Error("blocked");
+    });
+    const b = backend();
+    const sync = new CloudSync(client(b), USER);
+    await sync.pull().catch(() => {});
+    await sync.signOut();
+    expect(b.upserts).toEqual([]);
+  });
+
   it("clears another account's data, its unsent changes included", async () => {
     const b = backend();
     write("owner", OTHER);
