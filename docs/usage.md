@@ -109,6 +109,20 @@ D2, E2 and F2. See [Workbook games](workbook-games.md) for every page's plan.
 
 ## Score, waterfall and shortcuts
 
+**Movie Themes** and **Classical** open in an engraved piano score. The purple
+cursor follows the music and the display advances by staff system. Tall, wide
+windows show two systems. An 8va bracket means play an octave higher than
+printed. **Show guide** switches to the color-coded scrolling view with note
+names and available fingering. **Show score** returns without moving playback.
+The lesson and recital books keep the guided view.
+
+The engraved view uses VexFlow with the local Bravura font. The guide stays
+available if the renderer or font fails to load. Both views use the same song
+and clock. Chord stems, rhythmic spacing, rests and beams are inferred from
+the notes. Overlapping releases share a written rhythm, while the original
+performance timing is preserved. The display does not reconstruct editorial
+slurs, dynamics or repeats missing from MIDI.
+
 The sheet-music timeline above the waterfall follows the current bar. Accepted
 notes fade to 50% opacity in practice modes; Listen marks the notes as it plays
 them. Disabled hands remain visible at half opacity. Written

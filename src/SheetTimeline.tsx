@@ -10,6 +10,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
+import { EngravedInk, useEngraving } from "./useEngraving";
 import type { Mode } from "./engine";
 import {
   noteName,
@@ -377,6 +378,16 @@ export function SheetTimeline({
     Math.min(score.measureCount - 1, score.meter.at(beat).measure),
   );
   const currentBar = score.meter.measureAt(currentMeasure);
+  const [guide, setGuide] = useState(false);
+  const { solo, page, failed, loading } = useEngraving(
+    song,
+    score,
+    size,
+    currentMeasure,
+    guide,
+    !!frozen,
+  );
+  const printed = !!page;
   // Keep the staff scale steady as notes enter and leave the viewport.
   const bounds = useMemo(() => {
     const hands = new Map(song.tracks.map((track) => [track.id, track.hand]));
@@ -446,6 +457,7 @@ export function SheetTimeline({
       key: string;
     }[] = [];
     let condensed = false;
+    if (printed) return { notes: drawn, rests, condensed };
     // Reserve a fair share only when the actual viewport exceeds the SVG budget.
     let total = 0;
     for (let m = first; m < last; m++)
@@ -578,7 +590,7 @@ export function SheetTimeline({
       rests,
       condensed,
     };
-  }, [score, first, last, noteX, barX, song, bounds]);
+  }, [score, first, last, noteX, barX, song, bounds, printed]);
 
   const { shift } = bounds;
   const beatInMeasure = Math.max(0, beat - currentBar.start);
@@ -606,8 +618,7 @@ export function SheetTimeline({
       const noteId = target
         .closest?.("[data-note-id]")
         ?.getAttribute("data-note-id");
-      const note = layout.notes.find((item) => item.score.note.id === noteId)
-        ?.score.note;
+      const note = noteId && song.notes.find((n) => n.id === noteId);
       if (note) {
         onSeek(Math.max(0, Math.min(song.duration, note.start)));
         return;
@@ -620,6 +631,10 @@ export function SheetTimeline({
     point.x = event.clientX;
     point.y = event.clientY;
     const local = point.matrixTransform(matrix.inverse());
+    if (page) {
+      onSeek(page.time(local.x, local.y));
+      return;
+    }
     // The clef/count-in area also provides a way back to the very beginning.
     const time =
       axis.first === 0 && local.x <= SCORE_PREFIX
@@ -693,22 +708,54 @@ export function SheetTimeline({
     onSeek(Math.max(0, Math.min(song.duration, time)));
   };
   return (
-    <section className="sheet-timeline" aria-label="Sheet music timeline">
+    <section
+      className={page ? "sheet-timeline engraved" : "sheet-timeline"}
+      aria-label="Sheet music timeline"
+    >
       <div className="sheet-timeline-header">
         <strong>Sheet music</strong>
+        {solo && (
+          <button
+            className="score-mode"
+            type="button"
+            disabled={failed || loading}
+            title={
+              failed
+                ? "Engraving unavailable. Showing the labeled guide."
+                : "Switch between the engraved score and the labeled guide"
+            }
+            onClick={() => setGuide((v) => !v)}
+          >
+            {loading
+              ? "Loading score…"
+              : failed
+                ? "Guide only"
+                : page
+                  ? "Show guide"
+                  : "Show score"}
+          </button>
+        )}
         <span className="sheet-timeline-progress">
           {countIn
             ? "Count in"
             : `Bar ${currentMeasure + 1} of ${score.measureCount} · Beat ${Math.min(currentBar.numerator, Math.floor(beatInMeasure / currentBar.beatUnit) + 1)}`}
         </span>
         <span className="sheet-timeline-legend">
-          {onSeek && "Click or drag to seek · "}Played notes fade to 50%
+          {page ? (
+            "Click or drag to seek"
+          ) : (
+            <>{onSeek && "Click or drag to seek · "}Played notes fade to 50%</>
+          )}
         </span>
       </div>
       <svg
         ref={svg}
         className={`sheet-timeline-svg${onSeek ? " is-seekable" : ""}${frozen ? " is-seeking" : ""}`}
-        viewBox={`0 ${bounds.minimum} ${viewWidth} ${bounds.height}`}
+        viewBox={
+          page
+            ? `0 0 ${page.width} ${page.height}`
+            : `0 ${bounds.minimum} ${viewWidth} ${bounds.height}`
+        }
         role={onSeek ? "slider" : "img"}
         tabIndex={onSeek ? 0 : undefined}
         aria-label={
@@ -733,154 +780,178 @@ export function SheetTimeline({
         onLostPointerCapture={(event) => finishPointer(event, true)}
         onKeyDown={seekKeyboard}
       >
-        <defs>
-          <clipPath id={clipId}>
-            <rect
-              x={SCORE_PREFIX}
-              y={bounds.minimum}
-              width={viewWidth - SCORE_PREFIX - SCORE_MARGIN}
-              height={bounds.height}
-            />
-          </clipPath>
-        </defs>
-        <g className="sheet-staff-line" fill="none">
-          {[
-            64,
-            74,
-            84,
-            94,
-            104,
-            ...[172, 182, 192, 202, 212].map((y) => y + shift),
-          ].map((y) => (
-            <line key={y} x1={30} x2={viewWidth - SCORE_MARGIN} y1={y} y2={y} />
-          ))}
-          <path
-            transform={`translate(0 64) scale(1 ${1 + shift / 148}) translate(0 -64)`}
-            d="M 27 64 Q 17 74 23 108 Q 27 132 18 138 Q 27 144 23 168 Q 17 202 27 212"
+        {page ? (
+          <EngravedInk
+            page={page}
+            beat={beat}
+            position={position}
+            selected={selected}
+            mode={mode}
+            hit={hit}
+            from={from}
           />
-        </g>
-        <text className="sheet-clef" x={36} y={94} fontSize={40}>
-          {"\uE050"}
-        </text>
-        <text className="sheet-clef" x={36} y={182 + shift} fontSize={40}>
-          {"\uE062"}
-        </text>
-        {octaves !== 0 && (
-          // The book writes the student part as usual and asks for it higher
-          // or lower.
-          <g className="sheet-octave" aria-hidden="true">
-            {[56, 230 + shift].map((y) => (
-              <text key={y} x={30} y={y}>
-                {`${Math.abs(octaves) > 1 ? "15m" : "8v"}${octaves > 0 ? "a" : "b"}`}
-              </text>
-            ))}
-          </g>
-        )}
-        <g className="sheet-time-signature" textAnchor="middle" fontSize={40}>
-          {[74, 182 + shift].map((top) => (
-            <g key={top}>
-              <text x={74} y={top}>
-                {timeSignatureDigits(currentBar.numerator)}
-              </text>
-              <text x={74} y={top + 20}>
-                {timeSignatureDigits(currentBar.denominator)}
-              </text>
-            </g>
-          ))}
-        </g>
-        <g clipPath={`url(#${clipId})`}>
-          <g
-            className="sheet-score-motion"
-            transform={`translate(${-viewport.offset} 0)`}
-          >
-            {bars.map((measure) => {
-              const left = barX(measure);
-              const bar = score.meter.measureAt(measure);
-              return (
-                <g key={measure}>
-                  <text
-                    className={`sheet-bar-number${measure === currentMeasure ? " is-current" : ""}`}
-                    x={left + 13}
-                    y={33}
-                  >
-                    {measure + 1}
-                  </text>
-                  <line
-                    className="sheet-bar-line"
-                    x1={barX(measure + 1)}
-                    x2={barX(measure + 1)}
-                    y1={64}
-                    y2={212 + shift}
-                  />
-                  {Array.from(
-                    {
-                      length: Math.min(
-                        16,
-                        Math.ceil(bar.length / bar.beatUnit),
-                      ),
-                    },
-                    (_, b) => (
-                      <g key={b}>
-                        <line
-                          className="sheet-beat-tick"
-                          x1={noteX(measure, b * bar.beatUnit)}
-                          x2={noteX(measure, b * bar.beatUnit)}
-                          y1={43}
-                          y2={48}
-                        />
-                        <text
-                          className="sheet-beat-number"
-                          x={noteX(measure, b * bar.beatUnit)}
-                          y={17}
-                          textAnchor="middle"
-                        >
-                          {b + 1}
-                        </text>
-                      </g>
-                    ),
-                  )}
-                </g>
-              );
-            })}
-            {layout.rests.map((rest) => (
-              <Rest {...rest} key={rest.key} />
-            ))}
-            {layout.notes.map((item) => {
-              const enabled = selected.has(item.score.note.id);
-              const played =
-                enabled &&
-                isNotePlayed(item.score.note, mode, hit, position, from);
-              const past = position > item.score.note.start + 0.001;
-              const active =
-                enabled &&
-                !played &&
-                !past &&
-                position >= item.score.note.start - 0.002 &&
-                position < item.score.note.end;
-              return (
-                <NoteGlyph
-                  key={item.score.note.id}
-                  item={item}
-                  enabled={enabled}
-                  played={played}
-                  past={past}
-                  active={active}
+        ) : (
+          <>
+            <defs>
+              <clipPath id={clipId}>
+                <rect
+                  x={SCORE_PREFIX}
+                  y={bounds.minimum}
+                  width={viewWidth - SCORE_PREFIX - SCORE_MARGIN}
+                  height={bounds.height}
                 />
-              );
-            })}
-          </g>
-          <line
-            className="sheet-playhead"
-            x1={marker}
-            x2={marker}
-            y1={43}
-            y2={222 + shift}
-          />
-          <path
-            className="sheet-playhead-tip"
-            d={`M ${marker - 4} 40 L ${marker + 4} 40 L ${marker} 46 Z`}
-          />
-        </g>
+              </clipPath>
+            </defs>
+            <g className="sheet-staff-line" fill="none">
+              {[
+                64,
+                74,
+                84,
+                94,
+                104,
+                ...[172, 182, 192, 202, 212].map((y) => y + shift),
+              ].map((y) => (
+                <line
+                  key={y}
+                  x1={30}
+                  x2={viewWidth - SCORE_MARGIN}
+                  y1={y}
+                  y2={y}
+                />
+              ))}
+              <path
+                transform={`translate(0 64) scale(1 ${1 + shift / 148}) translate(0 -64)`}
+                d="M 27 64 Q 17 74 23 108 Q 27 132 18 138 Q 27 144 23 168 Q 17 202 27 212"
+              />
+            </g>
+            <text className="sheet-clef" x={36} y={94} fontSize={40}>
+              {"\uE050"}
+            </text>
+            <text className="sheet-clef" x={36} y={182 + shift} fontSize={40}>
+              {"\uE062"}
+            </text>
+            {octaves !== 0 && (
+              // The book writes the student part as usual and asks for it higher
+              // or lower.
+              <g className="sheet-octave" aria-hidden="true">
+                {[56, 230 + shift].map((y) => (
+                  <text key={y} x={30} y={y}>
+                    {`${Math.abs(octaves) > 1 ? "15m" : "8v"}${octaves > 0 ? "a" : "b"}`}
+                  </text>
+                ))}
+              </g>
+            )}
+            <g
+              className="sheet-time-signature"
+              textAnchor="middle"
+              fontSize={40}
+            >
+              {[74, 182 + shift].map((top) => (
+                <g key={top}>
+                  <text x={74} y={top}>
+                    {timeSignatureDigits(currentBar.numerator)}
+                  </text>
+                  <text x={74} y={top + 20}>
+                    {timeSignatureDigits(currentBar.denominator)}
+                  </text>
+                </g>
+              ))}
+            </g>
+            <g clipPath={`url(#${clipId})`}>
+              <g
+                className="sheet-score-motion"
+                transform={`translate(${-viewport.offset} 0)`}
+              >
+                {bars.map((measure) => {
+                  const left = barX(measure);
+                  const bar = score.meter.measureAt(measure);
+                  return (
+                    <g key={measure}>
+                      <text
+                        className={`sheet-bar-number${measure === currentMeasure ? " is-current" : ""}`}
+                        x={left + 13}
+                        y={33}
+                      >
+                        {measure + 1}
+                      </text>
+                      <line
+                        className="sheet-bar-line"
+                        x1={barX(measure + 1)}
+                        x2={barX(measure + 1)}
+                        y1={64}
+                        y2={212 + shift}
+                      />
+                      {Array.from(
+                        {
+                          length: Math.min(
+                            16,
+                            Math.ceil(bar.length / bar.beatUnit),
+                          ),
+                        },
+                        (_, b) => (
+                          <g key={b}>
+                            <line
+                              className="sheet-beat-tick"
+                              x1={noteX(measure, b * bar.beatUnit)}
+                              x2={noteX(measure, b * bar.beatUnit)}
+                              y1={43}
+                              y2={48}
+                            />
+                            <text
+                              className="sheet-beat-number"
+                              x={noteX(measure, b * bar.beatUnit)}
+                              y={17}
+                              textAnchor="middle"
+                            >
+                              {b + 1}
+                            </text>
+                          </g>
+                        ),
+                      )}
+                    </g>
+                  );
+                })}
+                {layout.rests.map((rest) => (
+                  <Rest {...rest} key={rest.key} />
+                ))}
+                {layout.notes.map((item) => {
+                  const enabled = selected.has(item.score.note.id);
+                  const played =
+                    enabled &&
+                    isNotePlayed(item.score.note, mode, hit, position, from);
+                  const past = position > item.score.note.start + 0.001;
+                  const active =
+                    enabled &&
+                    !played &&
+                    !past &&
+                    position >= item.score.note.start - 0.002 &&
+                    position < item.score.note.end;
+                  return (
+                    <NoteGlyph
+                      key={item.score.note.id}
+                      item={item}
+                      enabled={enabled}
+                      played={played}
+                      past={past}
+                      active={active}
+                    />
+                  );
+                })}
+              </g>
+              <line
+                className="sheet-playhead"
+                x1={marker}
+                x2={marker}
+                y1={43}
+                y2={222 + shift}
+              />
+              <path
+                className="sheet-playhead-tip"
+                d={`M ${marker - 4} 40 L ${marker + 4} 40 L ${marker} 46 Z`}
+              />
+            </g>
+          </>
+        )}
       </svg>
       {layout.condensed && (
         <span className="sheet-density-note">
