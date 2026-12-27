@@ -771,6 +771,36 @@ describe("signing out", () => {
     expect(sync.pending).toBe(true);
   });
 
+  it("keeps the replacement account's local queue when sign-out finishes late", async () => {
+    const b = backend();
+    b.signOutDelay = 5000;
+    write("owner", USER);
+    const sync = new CloudSync(client(b), USER);
+    const signing = sync.signOut();
+    await vi.advanceTimersByTimeAsync(1);
+    sync.stop();
+    write("owner", OTHER);
+    write("pending", { owner: OTHER, progress: { newSong: { best: 42 } } });
+    await vi.advanceTimersByTimeAsync(5000);
+    await signing;
+    expect(queue()?.owner).toBe(OTHER);
+    expect(read("owner", "")).toBe(OTHER);
+  });
+
+  it("does not sign out a replacement session after a slow final save", async () => {
+    const b = backend();
+    const api = client(b);
+    const sync = new CloudSync(api, USER);
+    b.hang = "manual";
+    sync.progress("song", { best: 40 } as never);
+    const pending = sync.signOut();
+    await vi.advanceTimersByTimeAsync(1);
+    sync.stop();
+    b.release();
+    await pending;
+    expect(api.auth.signOut).not.toHaveBeenCalled();
+  });
+
   it("waits for Supabase's answer however long sign-out takes", async () => {
     const b = backend();
     b.signOutDelay = 45000;
