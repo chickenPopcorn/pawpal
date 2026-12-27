@@ -618,12 +618,13 @@ export function App({
         e.preventDefault();
         // With Duet on, the keys follow the student part up.
         const pitch = written + shift();
-        held.set(key, pitch);
+        // A modifier can change event.key between press and release.
+        held.set(e.code || key, pitch);
         studio.virtual(pitch, true);
       }
     };
     const up = (e: KeyboardEvent) => {
-      const key = e.key.toLowerCase(),
+      const key = e.code || e.key.toLowerCase(),
         pitch = held.get(key);
       held.delete(key);
       if (pitch !== undefined && studio.input.down.has(pitch)) {

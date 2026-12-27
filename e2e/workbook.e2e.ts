@@ -103,3 +103,17 @@ test("a Find page can be finished from the computer keyboard, L being Skip", asy
   await page.keyboard.press("l");
   await expect(page.locator(".workbook-prompt")).toHaveText("Page 20 is done");
 });
+
+test("releasing Back with Shift held goes back one page", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Music Workbook 3/ }).click();
+  await page.getByRole("button", { name: /^Page 9 · Bass Clef D/ }).click();
+  await page.keyboard.down("Digit2");
+  await page.keyboard.down("Shift");
+  await page.keyboard.up("Digit2");
+  await page.keyboard.up("Shift");
+  await expect(page.locator(".kicker")).toHaveText(
+    "Music Workbook 3 · Page 8",
+    { timeout: 1500 },
+  );
+});
