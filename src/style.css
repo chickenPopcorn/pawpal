@@ -35,9 +35,6 @@
   /* Colour: text, secondary text, muted labels; accent fills and accent text. */
   --text: #282635;
   --text-2: #463f54;
-  --muted: #625c70;
-  --accent: #7354cf;
-  --accent-text: #6a4bc6;
   --line: #e2deec;
   --soft: #eee7fc;
   --score-font: "Libre Baskerville", "Baskerville", Georgia, serif;
@@ -216,6 +213,10 @@ span.device {
   font-size: 28px;
   letter-spacing: -1px;
 }
+.signin-card p,
+.assignments + p {
+  text-wrap: balance;
+}
 .signin-card p {
   margin: 0;
   color: var(--muted);
@@ -245,7 +246,7 @@ span.device {
   background: #a9a1b7;
 }
 .dot.connected {
-  background: #51b3a5;
+  background: var(--left-hand);
 }
 .connection {
   margin: 0;
@@ -1063,10 +1064,10 @@ h1 {
   width: 11px;
   height: 11px;
   border-radius: 2px;
-  background: #a086e9;
+  background: var(--right-hand);
 }
 .swatch.left {
-  background: #51b3a5;
+  background: var(--left-hand);
 }
 .swatch.duet {
   background: #d99a3e;
@@ -1202,11 +1203,11 @@ h1 {
   stroke-width: 1;
 }
 .sheet-playhead {
-  stroke: #7354cf;
+  stroke: var(--accent);
   stroke-width: 2;
 }
 .sheet-playhead-tip {
-  fill: #7354cf;
+  fill: var(--accent);
   stroke: none;
 }
 .roll {
@@ -1426,7 +1427,7 @@ h1 {
   --paw-fur: #dfefe9;
   --hand-wash: #edf7f3;
   --hand-line: #c8ddd5;
-  color: #22766a;
+  color: var(--left-text);
 }
 .hand-position.right {
   --paw-fur: #eae2f7;

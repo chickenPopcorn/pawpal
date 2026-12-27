@@ -1,3 +1,4 @@
+import { palette } from "./palette";
 import { localDay } from "./practiceLog";
 import { read, write } from "./storage";
 
@@ -16,11 +17,11 @@ export const CRAYONS = {
   red: "#e0705c",
   orange: "#f0a04b",
   // The teacher duet's yellow.
-  yellow: "#f2c12e",
+  yellow: palette["teacher-note"],
   green: "#7cbf6a",
   blue: "#5b9be0",
   // The right hand's lavender.
-  purple: "#a086e9",
+  purple: palette["right-hand"],
   pink: "#ef8fb5",
   brown: "#a87a55",
   gray: "#a3a0ad",

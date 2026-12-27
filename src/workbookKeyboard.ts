@@ -1,3 +1,4 @@
+import { palette } from "./palette";
 import {
   BLACK_KEY_HEIGHT,
   KEYBOARD_HEIGHT,
@@ -125,7 +126,7 @@ export function drawWorkbookKeyboard(
       right = (last.x + last.width) * width;
     c.fillStyle = "#24252c";
     c.fillRect(x, top, right - x, KEYBOARD_HEIGHT);
-    c.strokeStyle = "#7354cf";
+    c.strokeStyle = palette.accent;
     c.lineWidth = 2;
     c.beginPath();
     c.moveTo(x, top);
@@ -139,7 +140,7 @@ export function drawWorkbookKeyboard(
       pressed = down.has(k.pitch),
       crayon = painted.get(k.pitch);
     c.fillStyle = pressed
-      ? "#7354cf"
+      ? palette.accent
       : crayon
         ? CRAYONS[crayon]
         : k.black
