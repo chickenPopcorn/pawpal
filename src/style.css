@@ -968,9 +968,6 @@ h1 {
   .work-main:not(.piano-expanded) .practice-toolbar :is(.tabs, .hands) button {
     padding: 0 10px;
   }
-  .work-main:not(.piano-expanded) .practice-toolbar .speed-label {
-    display: none;
-  }
   .work-main:not(.piano-expanded) .practice-toolbar .speed input {
     width: 64px;
   }
@@ -1447,6 +1444,35 @@ h1 {
   border-bottom: 1px solid var(--line);
   padding-bottom: var(--space-4);
 }
+.piano-details {
+  margin-top: 12px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.piano-details summary {
+  cursor: pointer;
+  color: var(--accent-text);
+  padding: 6px 0;
+}
+.practice-diagnostics {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+.practice-diagnostics label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.practice-diagnostics select {
+  max-width: 100%;
+  font-size: inherit;
+}
+.practice-diagnostics .pedal {
+  margin-left: 0;
+  flex-wrap: wrap;
+}
 .settings-row label {
   display: flex;
   align-items: center;
@@ -1525,6 +1551,11 @@ h1 {
   flex-wrap: wrap;
   margin-top: 13px;
 }
+.loop-bound {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
 .loop-fields label {
   display: flex;
   gap: 4px;
@@ -1555,8 +1586,7 @@ h1 {
 }
 .stats {
   display: flex;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 32px;
   padding: var(--space-4) 0 var(--space-2);
 }
 .stats strong {
@@ -1705,6 +1735,67 @@ footer a {
     margin-bottom: 18px;
   }
 }
+/* Bound hardware names and give the piano controls their own row when needed. */
+.top {
+  flex-wrap: wrap;
+}
+.top .device-group {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.top .device-group select {
+  min-width: 0;
+}
+.top > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+.top > label select {
+  max-width: min(220px, 70vw);
+}
+@media (max-width: 1259px) {
+  .top {
+    gap: 10px 16px;
+  }
+  .top:has(select) .account {
+    margin-left: auto;
+  }
+  .top:has(select) .device-group {
+    order: 1;
+    margin-left: 0;
+  }
+  .top:has(select) > label {
+    order: 2;
+  }
+}
+@media (min-width: 701px) and (max-width: 1259px) {
+  .top:has(select) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .top:has(select) .eyebrow {
+    display: none;
+  }
+  .top:has(select) .account {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .top:has(select) .device-group {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .top:has(select) > label {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
+@media (max-width: 389px) {
+  .top:not(:has(select)) .brand-name {
+    display: none;
+  }
+}
 @media (max-width: 700px) {
   .finger-guide {
     grid-template-columns: 1fr;
@@ -1715,22 +1806,47 @@ footer a {
     border: 0;
   }
   .top {
-    padding: 16px;
-    gap: 12px;
+    padding: 10px 12px;
+    gap: 8px;
+    min-height: 64px;
+  }
+  .top .brand {
+    font-size: 17px;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .top .brand-mark {
+    width: 30px;
+    height: 30px;
+  }
+  .account {
+    padding: 0 8px;
+    min-height: 40px;
+    white-space: nowrap;
+  }
+  .top .device {
+    min-height: 40px;
+    gap: 5px;
+  }
+  .top > label {
+    order: 1;
+    flex-basis: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .top > label select {
+    min-width: 0;
+    max-width: 75%;
   }
   .device {
     padding: 7px;
   }
-  /* Several MIDI inputs put a menu beside the pill; drop them under the
-     brand, then stack them, rather than clipping the header. */
-  .top {
-    flex-wrap: wrap;
-  }
-  .device-group {
-    flex-wrap: wrap;
-    justify-content: flex-end;
+  .top:has(select) .device-group {
+    flex-basis: 100%;
   }
   .device-group select {
+    flex: 1;
     max-width: 100%;
   }
   .connection {
@@ -2047,6 +2163,13 @@ footer a {
 .workbook-note {
   font-family: "Bravura";
   fill: var(--text);
+}
+.stamp-storage {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  max-width: clamp(96px, 26vw, 125px);
+  text-align: center;
+  text-wrap: balance;
 }
 .workbook-stamp-wrap {
   display: flex;
