@@ -2374,6 +2374,15 @@ describe("key listeners", () => {
     vi.useRealTimers();
   });
 
+  it("reports lost workbook keys when the MIDI input disconnects", () => {
+    const studio = create();
+    const keys = vi.fn();
+    studio.onKey(keys);
+    midi(studio, [0x90, 60, 85]);
+    env.resets.at(-1)!();
+    expect(keys).toHaveBeenLastCalledWith(60, false, expect.any(Number), true);
+    expect(studio.input.down.size).toBe(0);
+  });
   it("lets listeners hear keys come up when they are released together", () => {
     const studio = create();
     const keys: [number, boolean, boolean | undefined][] = [];
