@@ -1,3 +1,4 @@
+import { palette } from "./palette";
 import { noteName, suggestedFinger, type Note, type Song } from "./song";
 import type { Group, MidiState, Practice } from "./engine";
 import { createMeterMap } from "./notation";
@@ -24,15 +25,15 @@ export const BLACK_KEY_HEIGHT = 88;
 const MIN_NARROW_LABEL = 9;
 /** Smallest label size; a label that cannot fit at this size is left off. */
 const MIN_LABEL = 7;
-export const rightColor = "#a086e9",
-  leftColor = "#51b3a5",
+export const rightColor = palette["right-hand"],
+  leftColor = palette["left-hand"],
   /** The teacher duet, drawn faintly behind both hands. */
-  duetColor = "#f2c12e",
+  duetColor = palette["teacher-note"],
   DUET_ALPHA = 0.25;
 /** Darker hand colours for text on white keys, which the fills fail (2.5-3:1). */
-export const rightText = "#6a4bc6",
-  leftText = "#22766a",
-  labelColor = "#625c70";
+export const rightText = palette["accent-text"],
+  leftText = palette["left-text"],
+  labelColor = palette.muted;
 export const black = (pitch: number) => [1, 3, 6, 8, 10].includes(pitch % 12);
 export function keyLayout(min: number, max: number) {
   const whites: number[] = [];
@@ -371,7 +372,7 @@ export function draw(
     c.lineWidth = 1;
     c.stroke();
     if (active && expected?.ids.has(n.id)) {
-      c.strokeStyle = "#7354cf";
+      c.strokeStyle = palette.accent;
       c.lineWidth = 2;
       c.stroke();
     }
@@ -512,7 +513,7 @@ export function draw(
     const color = hand === "left" ? leftColor : rightColor;
     const textColor = hand === "left" ? leftText : rightText;
     c.fillStyle = input.down.has(k.pitch)
-      ? "#7354cf"
+      ? palette.accent
       : heard
         ? color
         : k.black
@@ -553,7 +554,7 @@ export function draw(
       c.globalAlpha = 1;
     }
     if (input.sounding.has(k.pitch) && !input.down.has(k.pitch)) {
-      c.fillStyle = "#51b3a5";
+      c.fillStyle = palette["left-hand"];
       c.beginPath();
       c.arc(x + w - 8, fall + h - 11, 3, 0, Math.PI * 2);
       c.fill();
@@ -590,7 +591,7 @@ export function draw(
   };
   keys.filter((k) => !k.black).forEach(drawKey);
   keys.filter((k) => k.black).forEach(drawKey);
-  c.strokeStyle = "#7354cf";
+  c.strokeStyle = palette.accent;
   c.lineWidth = 2;
   c.beginPath();
   c.moveTo(0, fall);

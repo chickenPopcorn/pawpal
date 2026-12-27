@@ -75,3 +75,25 @@ test("the calendar shows practice the account keeps from another device", async 
   );
   expect(kept).toEqual([]);
 });
+
+test.describe("score resources", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  test("loads notation and decorative fonts only in the studio", async ({
+    page,
+  }) => {
+    const requests: string[] = [];
+    page.on("request", (r) => {
+      if (r.resourceType() === "font") requests.push(new URL(r.url()).pathname);
+    });
+    await page.goto("/");
+    const enter = page.getByRole("button", { name: "Continue with Google" });
+    await expect(enter).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    expect(requests).toEqual(["/fonts/libre-baskerville.ttf"]);
+    await enter.click();
+    await expect(page.locator(".sheet-clef").first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    expect(requests).toContain("/fonts/bravura.woff2");
+    expect(requests).toContain("/fonts/cinzel-decorative.ttf");
+  });
+});
