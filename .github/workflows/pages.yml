@@ -37,9 +37,9 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
       - run: node scripts/check-built-fonts.mjs
-      # After the build, which empties dist/. The README coverage badge reads
-      # this file from the deployed site.
-      - run: node scripts/coverage-badge.mjs coverage/coverage-summary.json dist/badges/coverage.json
+      # Vite empties dist/, so generate the badge after the build.
+      - name: Generate README coverage SVG and coverage JSON
+        run: node scripts/coverage-badge.mjs
       - name: Upload static site
         uses: actions/upload-pages-artifact@v4
         with:

@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/chickenPopcorn/pawpal/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/chickenPopcorn/pawpal/actions/workflows/checks.yml)
 [![Code quality](https://github.com/chickenPopcorn/pawpal/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/chickenPopcorn/pawpal/actions/workflows/quality.yml)
-[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fpiano.pollos.us%2Fbadges%2Fcoverage.json)](https://github.com/chickenPopcorn/pawpal/actions/workflows/pages.yml)
+[![Coverage](https://piano.pollos.us/badges/coverage.svg)](https://github.com/chickenPopcorn/pawpal/actions/workflows/pages.yml)
 
 A browser piano practice studio: notes fall onto a keyboard, you play them on
 your USB piano, and the book's teacher duet plays along.
