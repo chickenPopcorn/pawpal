@@ -299,6 +299,14 @@ describe("workbook page", () => {
     vi.restoreAllMocks();
   });
 
+  it("cancels a lost Hold It! key without awarding a timed release", async () => {
+    await render({ page: page(6) });
+    await key(60, true);
+    await key(60, false, true);
+    expect(container.querySelectorAll(".workbook-beat")).toHaveLength(1);
+    await tap(60);
+    expect(container.querySelectorAll(".workbook-beat")).toHaveLength(2);
+  });
   it("times a Hold It! note while its key is held", async () => {
     await render({ page: page(6) });
     expect(text("p")).toBe("Hold It! · Play each note on your piano.");

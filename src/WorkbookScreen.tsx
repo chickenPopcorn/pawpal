@@ -379,8 +379,14 @@ export const Workbook = memo(function Workbook({
       if (lost ? controls.current?.cancel(pitch) : controls.current?.up(pitch))
         return;
       // Hold It! times how long each key is held; a slur joins the keys.
-      if (game instanceof HoldGame && inPlayZone(pitch))
-        play(pitch, time, false);
+      if (game instanceof HoldGame && inPlayZone(pitch)) {
+        if (lost) {
+          if (game.cancel(pitch)) {
+            setHint("Key connection lost. Try that card again.");
+            setRevision((r) => r + 1);
+          }
+        } else play(pitch, time, false);
+      }
       if (game instanceof HandsGame && zoneOf(pitch) === "play")
         game.up(pitch, time);
       if (game instanceof EarGame && inPlayZone(pitch)) {
