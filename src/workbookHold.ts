@@ -119,6 +119,13 @@ export class HoldGame {
     this.downAt = time;
     return { kind: "holding" };
   }
+  /** Losing focus or the MIDI connection is not a timed release. */
+  cancel(pitch: number) {
+    if (this.key !== pitch) return false;
+    this.key = null;
+    this.downAt = null;
+    return true;
+  }
   up(pitch: number, time: number): HoldOutcome {
     if (pitch !== this.key) return { kind: "ignored" };
     this.key = null;
