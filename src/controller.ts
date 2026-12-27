@@ -256,12 +256,12 @@ export class Studio {
     return this.settings.mode === "listen";
   }
   /** Notes that sound within the passage: all of them without a loop. */
-  private inPassage(notes: readonly Note[]) {
-    return notes.filter(
-      (note) =>
-        !this.loopEnabled ||
-        (note.start < this.loopEnd && note.soundEnd > this.loopStart),
-    );
+  private inPassage(notes: readonly Note[], passage: [number, number] | null) {
+    return passage
+      ? notes.filter(
+          (note) => note.start < passage[1] && note.soundEnd > passage[0],
+        )
+      : [...notes];
   }
   /** The teacher part that plays along, with Duet on. */
   get duetNotes(): readonly Note[] {
@@ -804,9 +804,19 @@ export class Studio {
       this.emit();
     }
   }
-  async play() {
+  async play(replayAt?: number) {
     // followOutput() resumes playback itself once the output has settled.
     if (this.outputChanging) return;
+    // A missed note starts a new run even when the previous run is paused.
+    // Prepare sound before replacing the review or changing saved loop bounds.
+    const replay: [number, number] | undefined =
+      replayAt === undefined
+        ? undefined
+        : [
+            Math.max(0, replayAt - 1),
+            Math.min(this.song.duration, replayAt + 2),
+          ];
+    if (replay && this.playing) this.pause();
     this.cancelPlaybackPreparation();
     const generation = this.playGeneration;
     this.playbackPending = true;
@@ -821,10 +831,13 @@ export class Studio {
     }
     this.narration?.stop();
     try {
-      const p = this.position;
+      const p = replay?.[0] ?? this.position;
       // A MIDI output plays it all, so the laptop prepares nothing.
       const routed = this.midi.player.connected,
-        played = this.inPassage(this.withStudent(this.duetNotes)),
+        played = this.inPassage(
+          this.withStudent(this.duetNotes),
+          replay ?? this.transport.loop,
+        ),
         laptop = routed ? NO_NOTES : played;
       this.midiRouted = routed && played.length > 0;
       this.midi.player.stop();
@@ -843,7 +856,13 @@ export class Studio {
       // Nothing waits from here on. The seeks below are this start's own,
       // so they must not count in and start again.
       this.playbackPending = false;
-      this.scoringEpoch = this.audio.now();
+      if (replay) {
+        [this.loopStart, this.loopEnd] = replay;
+        this.loopEnabled = true;
+        this.syncLoop();
+        this.position = p;
+        this.restartScoring();
+      } else this.scoringEpoch = this.audio.now();
       this.transport.seek(p, this.audio.now());
       if (p >= this.song.duration)
         this.seek(this.loopEnabled ? this.loopStart : 0);

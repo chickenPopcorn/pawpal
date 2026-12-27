@@ -352,6 +352,8 @@ export const Workbook = memo(function Workbook({
   onFinish,
   onPage,
   onLeave,
+  promptRef,
+  onLibrary,
   notice,
   syncError,
 }: {
@@ -361,6 +363,8 @@ export const Workbook = memo(function Workbook({
   onFinish(page: number): void;
   onPage(page: number): void;
   onLeave(): void;
+  promptRef?: React.Ref<HTMLSpanElement>;
+  onLibrary?: () => void;
   /** Browser storage trouble, such as a stamp kept for this session only. */
   notice?: string;
   /** Account sync trouble. */
@@ -902,7 +906,7 @@ export const Workbook = memo(function Workbook({
       )}
       <div className="roll workbook-roll">
         <div className="roll-caption">
-          <span className="workbook-prompt">
+          <span className="workbook-prompt" ref={promptRef} tabIndex={-1}>
             {crayonNow && (
               <span
                 className="workbook-crayon"
@@ -913,6 +917,15 @@ export const Workbook = memo(function Workbook({
             {now ?? `Page ${page.page} is done`}
           </span>
           <div className="roll-actions">
+            {onLibrary && (
+              <button
+                type="button"
+                className="workbook-return"
+                onClick={onLibrary}
+              >
+                Back to library
+              </button>
+            )}
             <span>
               {!game.finished
                 ? `Step ${shownStep + 1} of ${lines.length}`

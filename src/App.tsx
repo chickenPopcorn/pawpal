@@ -390,6 +390,8 @@ const PassagePanel = memo(function PassagePanel({
 });
 // `misses` grows in place, but always together with a new `recent` item.
 const PracticeReview = memo(function PracticeReview({
+  onReplay,
+  replayBusy,
   correction,
   recent,
   misses,
@@ -400,6 +402,8 @@ const PracticeReview = memo(function PracticeReview({
   attempts,
   best,
 }: {
+  onReplay: (at: number) => void;
+  replayBusy: boolean;
   correction?: string;
   recent: Feedback | undefined;
   misses: readonly Feedback[];
@@ -447,13 +451,9 @@ const PracticeReview = memo(function PracticeReview({
             <button
               key={i}
               title="Replay around this missed note"
-              onClick={() => {
-                studio.bounds(
-                  Math.max(0, m.at - 1),
-                  Math.min(studio.song.duration, m.at + 2),
-                );
-                studio.loop(true);
-              }}
+              aria-label={`Replay ${noteName(m.pitch)} at ${stamp(m.at)}`}
+              disabled={replayBusy}
+              onClick={() => onReplay(m.at)}
             >
               {noteName(m.pitch)} · {stamp(m.at)} ↺
             </button>
@@ -537,8 +537,31 @@ export function App({
   const [connectTried, setConnectTried] = useState(false),
     [busy, setBusy] = useState(false);
   // The open Music Workbook 3 page, which takes the studio's place.
-  const [workbookPage, setWorkbookPage] = useState<number | null>(null),
+  const [pageRequest, setPageRequest] = useState<{ page: number } | null>(null),
     [stamps, setStamps] = useState(() => readStamps(userId));
+  const workbookPage = pageRequest?.page ?? null;
+  const prompt = useRef<HTMLSpanElement>(null);
+  const library = useRef<HTMLElement>(null);
+  // Even reselecting the same result should reveal the task without resetting it.
+  useLayoutEffect(() => {
+    if (!pageRequest) return;
+    prompt.current?.focus({ preventScroll: true });
+    prompt.current?.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [pageRequest]);
+  const returnToLibrary = useCallback(() => {
+    const active = library.current?.querySelector<HTMLButtonElement>(
+      '#library-workbook-3 button[aria-pressed="true"]',
+    );
+    const target = active?.getClientRects().length
+      ? active
+      : library.current?.querySelector<HTMLInputElement>(".library-search");
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({
+      block: "center",
+      inline: "center",
+      behavior: "instant",
+    });
+  }, []);
   const openPage = useCallback((page: number) => {
     // The workbook and the song never sound together.
     studio.pause();
@@ -547,10 +570,10 @@ export function App({
     // Hold It!'s clicks and Ear's examples play later, from timers and
     // piano keys, which do not.
     void studio.audio.unlock().catch(() => {});
-    setWorkbookPage(page);
+    setPageRequest({ page });
   }, []);
   const chooseSong = useCallback((song: Song) => {
-    setWorkbookPage(null);
+    setPageRequest(null);
     selectSong(song);
   }, []);
   const finishPage = useCallback(
@@ -566,7 +589,7 @@ export function App({
     },
     [userId],
   );
-  const leaveWorkbook = useCallback(() => setWorkbookPage(null), []);
+  const leaveWorkbook = useCallback(() => setPageRequest(null), []);
   const workbook = useMemo(
     () => ({
       pages: WORKBOOK_PAGES,
@@ -685,14 +708,14 @@ export function App({
   const stageNotice = studio.audio.loading
     ? "Loading grand piano sound…"
     : studio.notice;
-  const startPlayback = async () => {
+  const startPlayback = useCallback(async (replayAt?: number) => {
     setBusy(true);
     try {
-      await studio.play();
+      await studio.play(replayAt);
     } finally {
       setBusy(false);
     }
-  };
+  }, []);
   const toggle = async () => {
     if (busy) return;
     if (studio.playing) studio.pause();
@@ -830,7 +853,7 @@ export function App({
         <p className="connection">{studio.midi.message}</p>
       )}
       <div className="body">
-        <aside className="sidebar">
+        <aside className="sidebar" ref={library}>
           <PracticeCalendar
             totals={practiceTotals}
             today={today}
@@ -874,6 +897,8 @@ export function App({
           {page ? (
             <Workbook
               key={page.page}
+              promptRef={prompt}
+              onLibrary={returnToLibrary}
               page={page}
               stamp={stamps[page.page]}
               onFinish={finishPage}
@@ -1231,6 +1256,8 @@ export function App({
               </div>
               <section className="lower-grid">
                 <PracticeReview
+                  onReplay={startPlayback}
+                  replayBusy={busy || studio.outputChanging}
                   correction={correction}
                   recent={recent}
                   misses={misses}

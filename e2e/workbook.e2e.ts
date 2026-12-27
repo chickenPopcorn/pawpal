@@ -148,3 +148,31 @@ test.describe("touch workbook", () => {
     await expect(page.locator(".kicker")).toContainText("Page 9");
   });
 });
+
+for (const [width, height] of [
+  [1280, 720],
+  [390, 844],
+]) {
+  test(
+    "workbook selection and return keep the filtered list at " + width + "px",
+    async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      const search = page.getByRole("searchbox");
+      await search.fill("Bass Clef");
+      const row = page.getByRole("button", { name: /^Page 9 ·/ });
+      const prompt = page.locator(".workbook-prompt");
+      await row.click();
+      await expect(prompt).toBeFocused();
+      await expect(prompt).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("s");
+      await page.getByRole("button", { name: "Back to library" }).click();
+      await expect(row).toBeFocused();
+      await expect(row).toBeInViewport();
+      await expect(search).toHaveValue("Bass Clef");
+      await row.click();
+      await expect(prompt).toBeFocused();
+      await expect(prompt).toHaveText("Find BASS CLEF D");
+    },
+  );
+}

@@ -287,6 +287,10 @@ span.device {
   color: inherit;
   font-size: var(--text-sm);
 }
+.library-search::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
 .library-songs {
   display: flex;
   flex-direction: column;
@@ -548,11 +552,18 @@ span.device {
   border-radius: 50%;
   background: #b296ef;
 }
-.practice-day.future {
-  color: #b9b4c6;
+.practice-day.future,
+.practice-day.outside-month {
+  color: var(--muted);
 }
 .practice-day.outside-month {
-  opacity: 0.45;
+  font-style: italic;
+  background: #efedf6;
+}
+.practice-day.outside-month.done {
+  background: #fcefd6;
+  outline: 1px dashed #936824;
+  outline-offset: -2px;
 }
 .practice-day.is-today {
   font-weight: 700;
@@ -1030,13 +1041,27 @@ h1 {
   align-items: center;
   gap: 6px;
 }
-.hands button[aria-pressed="false"] {
-  opacity: 0.5;
+.hands button:disabled {
+  cursor: not-allowed;
   text-decoration: line-through;
 }
+.hands button[aria-pressed="true"] .swatch {
+  position: relative;
+}
+.hands button[aria-pressed="true"] .swatch::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 1px;
+  width: 3px;
+  height: 6px;
+  border: solid var(--text);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
 .swatch {
-  width: 7px;
-  height: 7px;
+  width: 11px;
+  height: 11px;
   border-radius: 2px;
   background: #a086e9;
 }
@@ -1809,6 +1834,15 @@ footer a {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+}
+.workbook-prompt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.workbook-return {
+  min-height: 32px;
+  color: var(--accent-text);
+  padding: 4px 9px;
 }
 .workbook-hint {
   margin: 0;

@@ -66,8 +66,8 @@ export const SongLibrary = memo(function SongLibrary({
   const openPage = workbook?.selected ?? null;
   useEffect(() => {
     if (openPage === null) return;
+    // Preserve the filtered list while practicing and navigating between pages.
     setWorkbookOpen(true);
-    setQuery("");
   }, [openPage]);
   const term = searchText(query.trim());
   const groups = books.map((book) => ({
