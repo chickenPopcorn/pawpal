@@ -18,7 +18,7 @@ export const COLLECTION_IDS = [
 ] as const;
 export type LibraryCollection = (typeof COLLECTION_IDS)[number];
 /** The books of George Bear’s Classes. */
-export const BOOK_IDS = ["recital-3", "lesson-3"] as const;
+export const BOOK_IDS = ["recital-3", "lesson-3", "nutcracker"] as const;
 export type LibraryBook = (typeof BOOK_IDS)[number];
 /**
  * A book of the app's library: one of George Bear’s Classes, or Movie Themes,

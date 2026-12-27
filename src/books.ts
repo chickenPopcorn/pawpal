@@ -21,6 +21,13 @@ export const books = [
     icon: "📖",
   },
   {
+    id: "nutcracker",
+    collection: "classes",
+    series: "Music for Little Mozarts",
+    title: "Little Mozarts Perform The Nutcracker",
+    icon: "🎄",
+  },
+  {
     id: "movies",
     collection: "movies",
     series: "Piano Solos",

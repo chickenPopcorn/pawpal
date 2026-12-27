@@ -123,6 +123,22 @@ describe("song library", () => {
     expect(container.textContent).not.toContain("Import MIDI");
   });
 
+  it("finds the Nutcracker class by book title and keeps its page order", async () => {
+    const pieces = [
+      song("overture", "Miniature Overture", "Tchaikovsky", "nutcracker"),
+      song("march", "March", "Tchaikovsky", "nutcracker"),
+    ];
+    await render({ songs: [...songs, ...pieces] });
+    expect(groupToggle("nutcracker").textContent).toMatch(/Nutcracker *2$/);
+    expect(groupContent("nutcracker").hidden).toBe(true);
+    await type("nutcracker");
+    expect(titles()).toEqual(["Miniature Overture", "March"]);
+    await click(
+      groupContent("nutcracker").querySelector<HTMLButtonElement>(".song")!,
+    );
+    expect(props.onSelect).toHaveBeenCalledWith(pieces[0]);
+  });
+
   it("shows a book with no songs yet", async () => {
     await render({
       songs: songs.filter((s) => s.library?.book === "recital-3"),

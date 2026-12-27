@@ -15,7 +15,7 @@ const searchText = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const songMatches = (song: Song, term: string) =>
   searchText(
-    `${song.title} ${song.lesson?.composer ?? song.source?.composer ?? ""}`,
+    `${song.title} ${bookForSong(song).title} ${song.lesson?.composer ?? song.source?.composer ?? ""}`,
   ).includes(term);
 const pageMatches = (page: WorkbookPage, term: string) =>
   searchText(`page ${page.page} ${page.title}`).includes(term);
@@ -77,6 +77,8 @@ export const SongLibrary = memo(function SongLibrary({
   const classes = groups.filter((group) => group.collection === "classes");
   const others = groups.filter((group) => group.collection !== "classes");
   const section = (group: (typeof groups)[number]) => {
+    // The site ships before the new book appears in the shared index.
+    if (group.id === "nutcracker" && !group.songs.length) return null;
     const visible = group.songs.filter((song) => songMatches(song, term));
     return (
       <section className="library-section" key={group.id}>

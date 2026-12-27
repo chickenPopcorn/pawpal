@@ -10,7 +10,7 @@ The app loads them after sign-in:
   (`classes`, `movies`, `classical`, `songs` or `pops`) and file names. The app loads
   `classes`, George Bear’s Classes; `movies`, Movie Themes; and `classical`,
   Classical. The bucket also keeps the other two collections. A `classes` song
-  may name its `book`: `recital-3` (the default) or `lesson-3`. Movie Themes and
+  may name its `book`: `recital-3` (the default), `lesson-3` or `nutcracker`. Movie Themes and
   Classical are each one book.
   Browsers check the index on every load; it is cached for 60 seconds.
 - `songs/<id>.<hash>.json` is each song in the app's format: notes, tracks,
