@@ -55,10 +55,9 @@ library.
   needed.
 - **Mistakes get a hint, not a score.** The key wobbles, a hint appears, and
   the child tries again. Every page ends with the stamp.
-- **The piano is the only controller.** No mouse, trackpad or computer
-  keyboard during a workbook game: answers, listening, moving between pages and
-  starting over all happen on the piano. See [Piano controls](#piano-controls).
-  One piano only.
+- **Piano controls.** Every game can be completed on a USB piano. The
+  on-screen keys also accept taps and holds. Computer shortcuts provide
+  another way to play. See [Piano controls](#piano-controls).
 - **Sound:** piano notes use the piano sound (laptop or piano output, as set
   under Sound). Claps, metronome ticks and cheers stay on the laptop.
 - **Art:** simple shapes (blobs, stars, flowers), not scans of the book's

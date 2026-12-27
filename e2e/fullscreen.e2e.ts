@@ -33,3 +33,40 @@ test("a short fullscreen stage keeps the entire keyboard reachable", async ({
     "false",
   );
 });
+
+for (const activation of ["Enter", "Space"]) {
+  test(
+    "fullscreen keeps Pause and Exit visible and lets Exit respond to " +
+      activation,
+    async ({ page }) => {
+      await page.addInitScript(() =>
+        Object.defineProperty(Element.prototype, "requestFullscreen", {
+          value: undefined,
+        }),
+      );
+      await page.goto("/");
+      const exit = page.locator(".fullscreen-toggle");
+      await exit.click();
+      await expect(page.locator(".play")).toContainText("Pause");
+      for (const [width, height] of [
+        [390, 844],
+        [568, 320],
+        [320, 568],
+      ]) {
+        await page.setViewportSize({ width, height });
+        for (const open of [false, true]) {
+          if (open) await page.locator(".more-practice").click();
+          await page
+            .locator("canvas.piano")
+            .evaluate((e) => e.scrollIntoView({ block: "end" }));
+          for (const button of [exit, page.locator(".play")])
+            await expect(button).toBeInViewport({ ratio: 1 });
+          if (open) await page.locator(".more-practice").click();
+        }
+      }
+      await exit.focus();
+      await page.keyboard.press(activation);
+      await expect(exit).toHaveAttribute("aria-expanded", "false");
+    },
+  );
+}

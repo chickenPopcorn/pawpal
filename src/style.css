@@ -1833,6 +1833,10 @@ footer a {
   pointer-events: none;
 }
 .workbook-keyboard {
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: pointer;
   display: block;
   width: 100%;
   height: 148px;
@@ -2124,10 +2128,12 @@ footer a {
   background: #f6f5f9;
 }
 .piano-expanded .practice-toolbar {
-  flex-wrap: nowrap;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f6f5f9;
+  flex-wrap: wrap;
   gap: 12px;
-  overflow-x: auto;
-  scrollbar-width: thin;
   margin: -4px -4px 8px;
   padding: 4px;
 }
@@ -2161,12 +2167,18 @@ footer a {
   .work-main.piano-expanded {
     padding: 6px;
   }
-  .piano-expanded .roll-caption,
+  .piano-expanded .roll-caption:not(.has-correction),
   .piano-expanded .sheet-timeline-legend {
     display: none;
   }
   .work-main.piano-expanded .roll {
     min-height: 164px;
+  }
+  .piano-expanded .roll-caption.has-correction {
+    padding: 4px 8px;
+  }
+  .piano-expanded .roll:has(.has-correction) {
+    min-height: 200px;
   }
   .piano-expanded .sheet-timeline {
     margin-bottom: 4px;
@@ -2175,7 +2187,7 @@ footer a {
     padding-top: 2px;
   }
   .piano-expanded .sheet-timeline-svg {
-    height: clamp(115px, 100dvh - 280px, 160px);
+    height: clamp(70px, 100dvh - 267px, 160px);
   }
 }
 @media (max-width: 700px), (max-height: 600px) {
@@ -2197,4 +2209,128 @@ footer a {
   .piano-expanded .roll-actions > span {
     display: none;
   }
+}
+
+/* Play brings the stage to the top, with setup one scroll away. */
+.is-practicing {
+  scroll-margin-top: 8px;
+  height: max(460px, 100dvh - 16px);
+  display: flex;
+  flex-direction: column;
+}
+.is-practicing .roll {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 205px;
+}
+.is-practicing .piano {
+  flex: 1;
+  height: 0;
+  min-height: 0;
+}
+.is-practicing .sheet-timeline-svg {
+  height: clamp(130px, 29dvh, 250px);
+}
+.is-practicing .sheet-timeline-legend {
+  display: none;
+}
+.more-practice {
+  display: none;
+}
+.piano-expanded .fullscreen-toggle .exit-text {
+  font-size: var(--text-sm);
+}
+@media (max-width: 1550px) {
+  .piano-expanded .practice-toolbar {
+    gap: 8px;
+  }
+  .piano-expanded .playback-cluster,
+  .piano-expanded .transport-buttons {
+    display: contents;
+  }
+  .piano-expanded .fullscreen-song-heading {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .piano-expanded .more-practice {
+    display: block;
+    order: 2;
+    min-height: 40px;
+    padding: 0 12px;
+  }
+  .piano-expanded .play {
+    order: 1;
+    min-height: 40px;
+    border-radius: 10px;
+    color: white;
+    background: var(--accent);
+  }
+  .piano-expanded .fullscreen-toggle {
+    order: 3;
+  }
+  .piano-expanded
+    .practice-toolbar
+    :is(.toolbar-preferences, .square, .playback-status, .song-navigation) {
+    display: none;
+  }
+  .piano-expanded .options-open::before {
+    content: "";
+    order: 4;
+    flex-basis: 100%;
+  }
+  .piano-expanded .options-open .toolbar-preferences {
+    display: contents;
+  }
+  .piano-expanded
+    .options-open
+    :is(.tabs, .hands, .square, .playback-status, .song-navigation) {
+    display: flex;
+    order: 5;
+    max-width: 100%;
+  }
+  .piano-expanded .options-open .square {
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+  }
+}
+@media (max-width: 700px) {
+  .piano-expanded .fullscreen-toggle .exit-text span,
+  .piano-expanded .fullscreen-book,
+  .piano-expanded .playback-status .time {
+    display: none;
+  }
+  .piano-expanded .fullscreen-song-title {
+    font-size: 16px;
+  }
+  .piano-expanded .play {
+    width: 78px;
+  }
+  .piano-expanded .practice-toolbar {
+    gap: 5px;
+  }
+  .piano-expanded .more-practice,
+  .piano-expanded .fullscreen-toggle {
+    padding: 0 8px;
+  }
+}
+.workbook-input-help {
+  margin: 12px 0 4px;
+}
+.workbook-keys-help {
+  margin-top: 4px;
+}
+.library-status {
+  flex-basis: 100%;
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+  color: var(--muted);
+}
+.library-status button {
+  text-align: left;
+  padding: 8px 10px;
+  color: var(--accent-text);
+  overflow-wrap: anywhere;
 }

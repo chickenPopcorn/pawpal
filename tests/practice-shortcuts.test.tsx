@@ -86,7 +86,7 @@ function FullscreenHarness({
     onNextSong,
   });
   return (
-    <div ref={screen.stage} data-expanded={screen.expanded}>
+    <div tabIndex={-1} ref={screen.stage} data-expanded={screen.expanded}>
       <button
         className="fullscreen-toggle"
         onClick={() => void screen.toggle()}
@@ -153,7 +153,7 @@ afterEach(async () => {
 });
 
 describe("practice keyboard shortcuts", () => {
-  it("enters fullscreen, then controls playback while Exit has focus", async () => {
+  it("enters fullscreen, then controls playback with focus on the stage", async () => {
     const onEnter = vi.fn();
     const onTogglePlayback = vi.fn();
     await act(async () =>
@@ -177,7 +177,11 @@ describe("practice keyboard shortcuts", () => {
     expect(requestFullscreen).toHaveBeenCalledOnce();
     expect(onEnter).toHaveBeenCalledOnce();
     expect(stage.dataset.expanded).toBe("true");
-    expect(document.activeElement).toBe(query(".fullscreen-toggle"));
+    expect(document.activeElement).toBe(stage);
+    for (const keyValue of ["Enter", " "])
+      expect(
+        (await key(keyValue, {}, query(".fullscreen-toggle"))).defaultPrevented,
+      ).toBe(false);
 
     expect((await key(" ", {}, document.activeElement!)).defaultPrevented).toBe(
       true,
@@ -539,7 +543,7 @@ describe("practice keyboard shortcuts", () => {
     expect(props.onEnter).not.toHaveBeenCalled();
     expect(
       (await key("Enter", {}, query(".fullscreen-toggle"))).defaultPrevented,
-    ).toBe(true);
+    ).toBe(false);
     await act(async () => root.render(null));
     expect((await key("Enter")).defaultPrevented).toBe(false);
     expect((await key(" ")).defaultPrevented).toBe(false);
@@ -548,7 +552,7 @@ describe("practice keyboard shortcuts", () => {
     expect((await key(" ", {}, document.body, "keyup")).defaultPrevented).toBe(
       false,
     );
-    expect(props.onEnter).toHaveBeenCalledOnce();
+    expect(props.onEnter).not.toHaveBeenCalled();
     expect(props.onTogglePlayback).not.toHaveBeenCalled();
   });
 });

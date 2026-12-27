@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { describeWaitTarget } from "../src/waitTarget";
+import { describeWaitTarget, waitCorrection } from "../src/waitTarget";
 import type { Note, Song } from "../src/song";
 
 const note = (id: string, pitch: number, track: number): Note => ({
@@ -56,4 +56,28 @@ it("says when nothing is left to play", () => {
   expect(describeWaitTarget(song, undefined, new Set(), new Set())).toBe(
     "No more notes to play in this passage.",
   );
+});
+
+it("guides the missing chord pitch and only names a finger for the assigned hand", () => {
+  const gate = {
+    start: 1,
+    notes: [
+      note("bass", 48, 0),
+      {
+        ...note("upper", 64, 1),
+        fingerHand: "right" as const,
+        finger: 3 as const,
+      },
+    ],
+  };
+  const hit = new Set(["bass"]),
+    down = new Set([48]);
+  expect(waitCorrection(song, gate, hit, down, 60)).toBe(
+    "You played C4. Try E4 with your right middle finger.",
+  );
+  down.clear();
+  expect(waitCorrection(song, gate, hit, down, 60)).toBe(
+    "You played C4. Try C3 with your left hand.",
+  );
+  expect(waitCorrection(song, undefined, hit, down, 60)).toBe("You played C4.");
 });

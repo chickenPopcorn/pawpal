@@ -19,12 +19,18 @@ import { PianoSoundControls } from "./PianoSoundControls";
 import type { PianoVoice } from "./pianoSound";
 import { SheetTimeline } from "./SheetTimeline";
 import { LoopBoundInput } from "./LoopBoundInput";
-import { describeWaitTarget } from "./waitTarget";
+import { describeWaitTarget, waitCorrection } from "./waitTarget";
 import { usePianoFullscreen } from "./usePianoFullscreen";
 import { usePracticeShortcuts } from "./usePracticeShortcuts";
 import { bookForSong, songsInBook } from "./books";
 import { PracticeCalendar, useLocalDay } from "./PracticeCalendar";
-import { cloud, currentUser, studio } from "./session";
+import {
+  cloud,
+  currentUser,
+  studio,
+  pendingSongs,
+  unavailableSongs,
+} from "./session";
 import { CD_AUDIO_BUCKET, StoryPlayer } from "./story";
 import { signedInFetch } from "./supabase";
 import { SongTitle } from "./SongTitle";
@@ -384,6 +390,7 @@ const PassagePanel = memo(function PassagePanel({
 });
 // `misses` grows in place, but always together with a new `recent` item.
 const PracticeReview = memo(function PracticeReview({
+  correction,
   recent,
   misses,
   matched,
@@ -393,6 +400,7 @@ const PracticeReview = memo(function PracticeReview({
   attempts,
   best,
 }: {
+  correction?: string;
   recent: Feedback | undefined;
   misses: readonly Feedback[];
   matched: number;
@@ -424,7 +432,8 @@ const PracticeReview = memo(function PracticeReview({
       <p className="small">
         {recent
           ? recent.kind === "wrong"
-            ? `Try the highlighted notes. ${noteName(recent.pitch)} wasn’t in the timing window.`
+            ? (correction ??
+              `Try the highlighted notes. ${noteName(recent.pitch)} wasn’t in the timing window.`)
             : recent.kind === "miss"
               ? `Missed ${noteName(recent.pitch)} at ${stamp(recent.at)}.`
               : recent.kind === "hit"
@@ -580,6 +589,14 @@ export function App({
   const s = studio.settings,
     p = studio.practice,
     playing = studio.playing;
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const expanded = fullscreen.expanded;
+  const stage = fullscreen.stage;
+  useLayoutEffect(() => {
+    // Keep the setup guide available above the stage. Only move on entry to play.
+    if (playing && !expanded && !page)
+      stage.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [playing, expanded, page, stage]);
   const connected = studio.midi.status === "connected",
     connecting = studio.midi.status === "opening",
     selectedDevice = studio.midi.devices.find(
@@ -697,6 +714,16 @@ export function App({
   const misses = p.recentMisses,
     stats = p.stats,
     recent = p.feedback.at(-1);
+  const correction =
+    s.mode === "wait" && recent?.kind === "wrong"
+      ? waitCorrection(
+          studio.song,
+          p.gate,
+          p.hit,
+          studio.input.down,
+          recent.pitch,
+        )
+      : undefined;
   const today = useLocalDay(practiceDay);
   // Totals change at most once a second, when a day gains a whole second.
   const practiceRevision = studio.practiceLog.revision;
@@ -812,6 +839,24 @@ export function App({
             onLearnerName={setLearnerName}
             onGoalMinutes={setDailyGoal}
           />
+          {(pendingSongs > 0 || unavailableSongs.length > 0) && (
+            <div className="library-status">
+              <span role="status">
+                {pendingSongs > 0
+                  ? "Loading more songs…"
+                  : "Some songs couldn’t load."}
+              </span>
+              {unavailableSongs.map((entry) => (
+                <button
+                  key={entry.id}
+                  disabled={entry.retrying}
+                  onClick={entry.retry}
+                >
+                  {entry.retrying ? "Retrying" : "Retry"} {entry.title}
+                </button>
+              ))}
+            </div>
+          )}
           <SongLibrary
             songs={studio.songs}
             selected={page ? "" : studio.song.id}
@@ -899,14 +944,14 @@ export function App({
                 <div
                   id="piano-stage"
                   ref={fullscreen.stage}
-                  className={`work-main ${fullscreen.expanded ? "piano-expanded" : ""}`}
+                  className={`work-main ${expanded ? "piano-expanded" : playing ? "is-practicing" : ""}`}
                   role={fullscreen.expanded ? "dialog" : "region"}
                   aria-label="Piano practice"
                   aria-modal={fullscreen.expanded || undefined}
                   tabIndex={-1}
                 >
                   <div
-                    className="practice-toolbar"
+                    className={`practice-toolbar${optionsOpen ? " options-open" : ""}`}
                     aria-label="Practice controls"
                   >
                     {fullscreen.expanded && (
@@ -921,6 +966,15 @@ export function App({
                           {book.title} · {songIndex + 1} of {bookSongs.length}
                         </div>
                       </div>
+                    )}
+                    {expanded && (
+                      <button
+                        className="more-practice"
+                        aria-expanded={optionsOpen}
+                        onClick={() => setOptionsOpen((open) => !open)}
+                      >
+                        {optionsOpen ? "Less" : "More"}
+                      </button>
                     )}
                     <PracticeControls
                       mode={s.mode}
@@ -1039,7 +1093,11 @@ export function App({
                           {fullscreen.expanded ? "↙" : "⛶"}
                         </span>
                         {/* Icon only beside the controls, so they fit one row. */}
-                        {fullscreen.expanded && "Exit full screen"}
+                        {expanded && (
+                          <span className="exit-text">
+                            Exit<span> full screen</span>
+                          </span>
+                        )}
                       </button>
                     </div>
                     {fullscreen.expanded && (
@@ -1112,13 +1170,20 @@ export function App({
                     onSeek={seek}
                   />
                   <div className="roll">
-                    <div className="roll-caption">
-                      <span>
-                        {s.mode === "listen"
-                          ? "Follow the music"
-                          : s.mode === "wait"
-                            ? "Your pace. Your next note."
-                            : "Find your rhythm"}
+                    <div
+                      className={
+                        correction
+                          ? "roll-caption has-correction"
+                          : "roll-caption"
+                      }
+                    >
+                      <span aria-live="polite">
+                        {correction ??
+                          (s.mode === "listen"
+                            ? "Follow the music"
+                            : s.mode === "wait"
+                              ? "Your pace. Your next note."
+                              : "Find your rhythm")}
                       </span>
                       <div className="roll-actions">
                         <span>5 seconds ahead</span>
@@ -1166,6 +1231,7 @@ export function App({
               </div>
               <section className="lower-grid">
                 <PracticeReview
+                  correction={correction}
                   recent={recent}
                   misses={misses}
                   matched={p.hit.size}

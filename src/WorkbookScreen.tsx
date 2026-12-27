@@ -44,6 +44,7 @@ import {
 import {
   drawWorkbookKeyboard,
   workbookKeys,
+  workbookKeyAt,
   type KeyLabel,
 } from "./workbookKeyboard";
 import {
@@ -181,6 +182,46 @@ const WorkbookKeyboard = memo(function WorkbookKeyboard({
   stickers?: ReadonlyMap<number, KeyLabel>;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const pointers = useRef(new Map<number, number>());
+  function press(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (event.button !== 0) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const key = workbookKeyAt(
+      (event.clientX - rect.left) / rect.width,
+      event.clientY - rect.top,
+      rect.height,
+    );
+    if (
+      !key ||
+      (key.zone === "answer" && !stickers?.has(key.pitch)) ||
+      studio.input.down.has(key.pitch)
+    )
+      return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pointers.current.set(event.pointerId, key.pitch);
+    studio.virtual(key.pitch, true);
+  }
+  function release(event: React.PointerEvent<HTMLCanvasElement>) {
+    const pitch = pointers.current.get(event.pointerId);
+    if (pitch === undefined) return;
+    pointers.current.delete(event.pointerId);
+    studio.virtual(pitch, false, event.type !== "pointerup");
+  }
+  useLayoutEffect(() => {
+    // A navigation key can replace this canvas before its pointer comes up.
+    const held = pointers.current;
+    const source = studio;
+    const clear = () => {
+      const pitches = Array.from(held.values());
+      held.clear();
+      for (const pitch of pitches) source.virtual(pitch, false, true);
+    };
+    window.addEventListener("blur", clear);
+    return () => {
+      window.removeEventListener("blur", clear);
+      clear();
+    };
+  }, []);
   const scene = useRef({ painted, letters, stickers });
   const repaint = useRef<() => void>(() => {});
   useLayoutEffect(() => {
@@ -210,6 +251,11 @@ const WorkbookKeyboard = memo(function WorkbookKeyboard({
       <canvas
         ref={canvas}
         className="workbook-keyboard"
+        onPointerDown={press}
+        onPointerUp={release}
+        onPointerCancel={release}
+        onLostPointerCapture={release}
+        onContextMenu={(e) => e.preventDefault()}
         role="img"
         aria-label="Your piano. Left: control keys C2 hint, D2 back, E2 next, F2 hold to start over. Middle: C3 to C5 for the page's notes. Right: answer keys G5 to C6."
       />
@@ -887,6 +933,12 @@ export const Workbook = memo(function Workbook({
           stickers={stickers}
         />
       </div>
+      <p className="small workbook-input-help">
+        Tap the keys above or play your piano. On a computer, use Z–M for C3–B3
+        and A–K for C4–C5. <strong>1</strong> Hint or listen ·{" "}
+        <strong>2</strong> Back · <strong>3</strong> Next · Hold{" "}
+        <strong>4</strong> to restart.
+      </p>
       <p className="small workbook-keys-help">
         Piano control keys: C2 hint · D2 back (hold to leave) · E2 next · F2
         hold to start over.

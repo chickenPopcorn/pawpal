@@ -1053,7 +1053,7 @@ export class Studio {
           : this.duetNotes.filter((note) => note.start < first - 0.001);
     this.audio.schedule(notes, this.transport, this.pedals, next);
   }
-  receive(data: Uint8Array, timestamp: number) {
+  receive(data: Uint8Array, timestamp: number, lost = false) {
     // System real-time messages (clock, active sensing) can arrive dozens of
     // times a second and never change keys, pedals or scoring.
     if (data[0] >= 0xf8) return;
@@ -1071,7 +1071,8 @@ export class Studio {
       if (edge) for (const l of this.keyListeners) l(edge.pitch, true, time);
       for (const pitch of before)
         if (!this.input.down.has(pitch))
-          for (const l of this.keyListeners) l(pitch, false, time);
+          for (const l of this.keyListeners)
+            l(pitch, false, time, lost || undefined);
     }
     if (edge) {
       this.lastVelocity = edge.velocity;
@@ -1159,13 +1160,14 @@ export class Studio {
       for (const listener of this.keyListeners)
         listener(pitch, false, time, true);
   }
-  virtual(pitch: number, on: boolean) {
+  virtual(pitch: number, on: boolean, lost = false) {
     const request = ++this.nextVirtualRequest;
     if (on) this.virtualRequests.set(pitch, request);
     else this.virtualRequests.delete(pitch);
     this.receive(
       new Uint8Array([on ? 0x9f : 0x8f, pitch, on ? 90 : 0]),
       performance.now(),
+      lost,
     );
     // While the output changes the key still counts, but makes no sound: it
     // could only go to the output that is on its way out.

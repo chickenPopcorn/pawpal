@@ -188,3 +188,24 @@ test("Wait for me waits for the right key", async ({ page, supabase }) => {
     })
     .toMatchObject({ attempts: 1 });
 });
+
+test("Play reveals the first left-hand target and Wait gives pitch guidance at laptop size", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  await page.locator(".play").click();
+  await expect(page.locator(".play")).toContainText("Pause");
+  for (const sel of [".play", ".sheet-timeline-svg", "canvas.piano"])
+    await expect(page.locator(sel)).toBeInViewport({ ratio: 1 });
+  await expect(async () => {
+    await page.keyboard.press("a");
+    await expect(page.locator(".roll-caption")).toContainText(
+      "You played C4. Try G3 with your left thumb.",
+      { timeout: 250 },
+    );
+  }).toPass({ timeout: 10000 });
+  await expect(page.locator(".feedback")).not.toContainText("timing window");
+  await page.keyboard.press("b");
+  await expect(page.locator(".roll-caption")).not.toContainText("You played");
+});

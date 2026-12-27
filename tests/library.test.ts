@@ -1,13 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   BOOK_IDS,
-  loadLibrary,
+  openLibrary,
   validateIndex,
   validateSong,
 } from "../src/library";
 import { bookForSong, books } from "../src/books";
 import data from "./fixtures/library-songs.json";
 import type { Song } from "../src/song";
+
+// Exercise every entry here, including per-file errors, independent of the UI's load order.
+async function loadLibrary(...args: Parameters<typeof openLibrary>) {
+  const library = await openLibrary(...args);
+  return Promise.all(library.entries.map((entry) => library.load(entry)));
+}
 
 const fixtures = data as unknown as { collection: string; song: Song }[];
 const ode = () => structuredClone(fixtures[0].song);

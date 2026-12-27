@@ -117,3 +117,34 @@ test("releasing Back with Shift held goes back one page", async ({ page }) => {
     { timeout: 1500 },
   );
 });
+
+test.describe("touch workbook", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("the child can ask for help, play both notes and turn the page by touch", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: /Music Workbook 3/ }).tap();
+    await page.getByRole("button", { name: /^Page 9 ·/ }).tap();
+    const keys = page.locator(".workbook-keyboard");
+    const tap = async (unit: number) => {
+      await keys.evaluate((e) => e.scrollIntoView({ block: "center" }));
+      const box = (await keys.boundingBox())!;
+      await keys.tap({
+        position: { x: (box.width * (unit + 0.5)) / 25, y: box.height - 20 },
+      });
+    };
+    await tap(0);
+    await expect(page.locator(".workbook-hint")).toContainText("Hint");
+    await tap(13);
+    await expect(page.locator(".workbook-prompt")).toHaveText(
+      "Find BASS CLEF D",
+    );
+    await tap(6);
+    await expect(page.locator(".workbook-prompt")).toHaveText("Page 9 is done");
+    await tap(2);
+    await expect(page.locator(".kicker")).toContainText("Page 10");
+    await tap(1);
+    await expect(page.locator(".kicker")).toContainText("Page 9");
+  });
+});

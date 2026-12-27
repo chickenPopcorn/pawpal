@@ -64,6 +64,19 @@ export function workbookKeys() {
 }
 const layout = workbookKeys();
 
+/** Use the painted key edges and test raised keys before the white keys beneath them. */
+export function workbookKeyAt(x: number, y: number, height: number) {
+  const depth = y - (height - KEYBOARD_HEIGHT);
+  if (depth < 0 || depth > KEYBOARD_HEIGHT) return;
+  const contains = (k: (typeof layout)[number]) =>
+    x >= k.x && x < k.x + k.width;
+  const key =
+    (depth < BLACK_KEY_HEIGHT && layout.find((k) => k.black && contains(k))) ||
+    layout.find((k) => !k.black && contains(k));
+  if (key?.black && key.zone !== "play") return;
+  return key;
+}
+
 /** A mark and a word drawn on a control key or an answer key's sticker. */
 export interface KeyLabel {
   mark: string;
