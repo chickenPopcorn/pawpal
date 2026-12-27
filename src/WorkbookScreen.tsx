@@ -338,6 +338,9 @@ function PageStamp({ day, fresh }: { day?: string; fresh: boolean }) {
         />
       </span>
       {day && <span className="workbook-stamp-date">{stampText(day)}</span>}
+      <span className="stamp-storage">
+        Workbook stamps stay in this browser.
+      </span>
     </div>
   );
 }

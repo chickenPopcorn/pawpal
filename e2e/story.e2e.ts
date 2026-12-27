@@ -140,7 +140,7 @@ test("a story that cannot load says so, and without the CD's manifest there is n
   await page.reload();
   await expect(songTitle(page)).toHaveText(/Five O'Clock/);
   await expect(
-    page.getByRole("button", { name: "Download Five O'Clock MIDI" }),
+    page.getByRole("button", { name: "Download MIDI for Five O'Clock" }),
   ).toBeVisible();
   await expect.poll(() => supabase.cdAudioRequests.at(-1)).toBe(MANIFEST);
   await expect(page.getByRole("button", { name: /story/ })).toHaveCount(0);

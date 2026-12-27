@@ -343,42 +343,46 @@ const PassagePanel = memo(function PassagePanel({
         track can be assigned to one hand.
       </p>
       <div className="loop-fields">
-        <label>
-          From{" "}
-          <LoopBoundInput
-            key={song.id}
-            label="Loop start seconds"
-            value={loopStart}
-            min={0}
-            max={loopEnd - 0.2}
-            onCommit={(start) => studio.bounds(start, studio.loopEnd)}
-          />
-          <span>s</span>
-        </label>
-        <button
-          title="Set loop start to current position"
-          onClick={() => studio.bounds(studio.position, studio.loopEnd)}
-        >
-          Set A
-        </button>
-        <label>
-          To{" "}
-          <LoopBoundInput
-            key={song.id}
-            label="Loop end seconds"
-            value={loopEnd}
-            min={loopStart + 0.2}
-            max={song.duration}
-            onCommit={(end) => studio.bounds(studio.loopStart, end)}
-          />
-          <span>s</span>
-        </label>
-        <button
-          title="Set loop end to current position"
-          onClick={() => studio.bounds(studio.loopStart, studio.position)}
-        >
-          Set B
-        </button>
+        <div className="loop-bound">
+          <label>
+            From{" "}
+            <LoopBoundInput
+              key={song.id}
+              label="Loop start seconds"
+              value={loopStart}
+              min={0}
+              max={loopEnd - 0.2}
+              onCommit={(start) => studio.bounds(start, studio.loopEnd)}
+            />
+            <span>s</span>
+          </label>
+          <button
+            title="Set loop start to current position"
+            onClick={() => studio.bounds(studio.position, studio.loopEnd)}
+          >
+            Set A
+          </button>
+        </div>
+        <div className="loop-bound">
+          <label>
+            To{" "}
+            <LoopBoundInput
+              key={song.id}
+              label="Loop end seconds"
+              value={loopEnd}
+              min={loopStart + 0.2}
+              max={song.duration}
+              onCommit={(end) => studio.bounds(studio.loopStart, end)}
+            />
+            <span>s</span>
+          </label>
+          <button
+            title="Set loop end to current position"
+            onClick={() => studio.bounds(studio.loopStart, studio.position)}
+          >
+            Set B
+          </button>
+        </div>
       </div>
       {song.warnings.map((w) => (
         <p className="small" key={w}>
@@ -399,6 +403,9 @@ const PracticeReview = memo(function PracticeReview({
   missed,
   wrong,
   timing,
+  tolerance,
+  velocity,
+  sustain,
   attempts,
   best,
 }: {
@@ -411,6 +418,9 @@ const PracticeReview = memo(function PracticeReview({
   missed: number;
   wrong: number;
   timing: number | undefined;
+  tolerance: number;
+  velocity: number;
+  sustain: boolean;
   attempts: number;
   best: number;
 }) {
@@ -428,10 +438,6 @@ const PracticeReview = memo(function PracticeReview({
           <strong>{missed}</strong>
           <span>Missed</span>
         </div>
-        <div>
-          <strong>{timing === undefined ? "—" : timing + " ms"}</strong>
-          <span>Average timing error</span>
-        </div>
       </div>
       <p className="small">
         {recent
@@ -442,7 +448,7 @@ const PracticeReview = memo(function PracticeReview({
               ? `Missed ${noteName(recent.pitch)} at ${stamp(recent.at)}.`
               : recent.kind === "hit"
                 ? "That’s it. Keep going."
-                : `Matched ${noteName(recent.pitch)} · ${Math.abs(Math.round((recent.offset || 0) * 1000))} ms ${recent.kind}, within tolerance.`
+                : `You played ${noteName(recent.pitch)} a little ${recent.kind}. Keep going!`
           : "Your note and timing feedback will appear here. Wait for me checks notes; Rhythm adds timing."}
       </p>
       {misses.length > 0 && (
@@ -460,10 +466,45 @@ const PracticeReview = memo(function PracticeReview({
           ))}
         </div>
       )}
-      <div className="progress-note">
-        {wrong} wrong presses · {attempts} starts saved · Best matched {best}%
-        <span>Skipped notes are excluded after seeking.</span>
-      </div>
+      <details className="piano-details">
+        <summary>Timing and piano details</summary>
+        <div className="practice-diagnostics">
+          {recent && (recent.kind === "early" || recent.kind === "late") && (
+            <span>
+              Last note {Math.abs(Math.round((recent.offset || 0) * 1000))} ms{" "}
+              {recent.kind}
+            </span>
+          )}
+          <label>
+            Timing tolerance{" "}
+            <select
+              aria-label="Timing tolerance"
+              value={tolerance}
+              onChange={(e) => studio.tolerance(Number(e.target.value))}
+            >
+              <option value="0.12">Focused · ±120 ms</option>
+              <option value="0.22">Relaxed · ±220 ms</option>
+              <option value="0.35">Gentle · ±350 ms</option>
+            </select>
+          </label>
+          <span className="pedal">
+            <span>
+              Pedal <b>{sustain ? "Down" : "Up"}</b>
+            </span>
+            <span>
+              Velocity <b>{velocity || "—"}</b>
+            </span>
+          </span>
+
+          <span>
+            Average timing error {timing === undefined ? "—" : timing + " ms"}
+          </span>
+        </div>
+        <div className="progress-note">
+          {wrong} wrong presses · {attempts} starts saved · Best matched {best}%
+          <span>Skipped notes are excluded after seeking.</span>
+        </div>
+      </details>
     </section>
   );
 });
@@ -919,7 +960,7 @@ export function App({
             onSelect={chooseSong}
             workbook={workbook}
           />
-          <p className="privacy">Progress syncs to your account.</p>
+          <p className="privacy">Song progress syncs to your account.</p>
           <div className="side-footer">
             <strong>One phrase at a time.</strong>Slow it down.
             <br />
@@ -980,7 +1021,7 @@ export function App({
                       type="button"
                       className="song-midi-download"
                       onClick={() => void downloadMidi(studio.song)}
-                      aria-label={`Download ${studio.song.title} MIDI`}
+                      aria-label={`Download MIDI for ${studio.song.title}`}
                     >
                       Download MIDI
                     </button>
@@ -1258,18 +1299,6 @@ export function App({
               </div>
               <div className="settings-row">
                 <label>
-                  Timing tolerance{" "}
-                  <select
-                    aria-label="Timing tolerance"
-                    value={s.tolerance}
-                    onChange={(e) => studio.tolerance(Number(e.target.value))}
-                  >
-                    <option value="0.12">Focused · ±120 ms</option>
-                    <option value="0.22">Relaxed · ±220 ms</option>
-                    <option value="0.35">Gentle · ±350 ms</option>
-                  </select>
-                </label>
-                <label>
                   <input
                     type="checkbox"
                     checked={s.names}
@@ -1283,14 +1312,6 @@ export function App({
                   voices={s.pianoVoices}
                   onVoiceChange={setPianoVoice}
                 />
-                <span className="pedal">
-                  <span>
-                    Pedal <b>{studio.input.sustain ? "Down" : "Up"}</b>
-                  </span>
-                  <span>
-                    Velocity <b>{studio.lastVelocity || "—"}</b>
-                  </span>
-                </span>
               </div>
               <section className="lower-grid">
                 <PracticeReview
@@ -1302,6 +1323,9 @@ export function App({
                   matched={p.hit.size}
                   missed={stats.missed}
                   wrong={stats.wrong}
+                  tolerance={s.tolerance}
+                  velocity={studio.lastVelocity}
+                  sustain={studio.input.sustain}
                   timing={
                     stats.timingCount
                       ? Math.round(
@@ -1321,7 +1345,7 @@ export function App({
             </>
           )}
           <footer>
-            Practice syncs to your account.{" "}
+            Song progress and practice time sync to your account.{" "}
             <span>USB MIDI · Desktop Chrome / Edge · HTTPS required</span>
             <span className="footer-separator" aria-hidden="true">
               ·

@@ -40,7 +40,7 @@ test("the studio shows George Bear’s Classes from the library", async ({
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page
-      .getByRole("button", { name: "Download Dancing Raindrops MIDI" })
+      .getByRole("button", { name: "Download MIDI for Dancing Raindrops" })
       .click(),
   ]);
   expect(download.suggestedFilename()).toBe("cadence-dancing-raindrops-v1.mid");
