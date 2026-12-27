@@ -695,7 +695,7 @@ export function App({
   // Totals change at most once a second, when a day gains a whole second.
   const practiceRevision = studio.practiceLog.revision;
   const practiceTotals = useMemo(
-    () => studio.practiceLog.totals(),
+    () => studio.practiceLog.totals(today),
     [practiceRevision, today],
   );
   return (
