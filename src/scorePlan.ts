@@ -13,7 +13,8 @@ export interface StaffEvent {
   duration: string;
   dotted: boolean;
   triplet: boolean;
-  tied: boolean;
+  tied: Note[];
+  outgoing: Note[];
 }
 export interface Measure {
   number: number;
@@ -25,6 +26,7 @@ export interface Measure {
   left: StaffEvent[];
   width: number;
   octaveUp: boolean;
+  octaveDown: boolean;
 }
 
 function units(beats: number) {
@@ -34,7 +36,7 @@ function units(beats: number) {
 }
 const sizes = [192, 144, 96, 72, 48, 36, 24, 18, 12, 9, 6, 3];
 
-function voice(notes: ScoreNote[], length: number) {
+function voice(notes: ScoreNote[], length: number, carry: Map<Note, number>) {
   const out: StaffEvent[] = [];
   const end = units(length);
   const groups = new Map<number, ScoreNote[]>();
@@ -44,19 +46,68 @@ function voice(notes: ScoreNote[], length: number) {
     chord.push(item);
     groups.set(offset, chord);
   }
-  const starts = [...groups.keys()];
+  const starts = [...groups.keys()].sort((a, b) => a - b);
   const triplets = new Set<number>();
-  for (const start of starts)
-    if (start % Q === 0 && groups.has(start + 16) && groups.has(start + 32)) {
-      triplets.add(start);
-      triplets.add(start + 16);
-      triplets.add(start + 32);
+  for (const [i, start] of starts.entries()) {
+    if (start % Q !== 0 || !groups.has(start + 16) || !groups.has(start + 32))
+      continue;
+    if (
+      starts[i + 1] !== start + 16 ||
+      starts[i + 2] !== start + 32 ||
+      (starts[i + 3] ?? end) < start + Q
+    )
+      throw Error("Unsupported mixed triplet");
+    for (const t of [start, start + 16, start + 32]) triplets.add(t);
+  }
+
+  // A continuation can share a stem with a new attack, but only the new
+  // pitch is a seek target. Keep the original Note identity through ties.
+  const spans = Array.from(carry, ([note, until]) => ({
+    note,
+    start: 0,
+    until,
+    continued: true,
+  }));
+  carry.clear();
+  for (const [i, start] of starts.entries()) {
+    const chord = groups.get(start)!;
+    const next = starts[i + 1] ?? end;
+    const held = Math.max(...chord.map((n) => units(n.duration)));
+    const stop = triplets.has(start)
+      ? start + 16
+      : Math.min(next, start + Math.max(6, held));
+    for (const item of chord) {
+      const { note } = item;
+      // Re-striking the same key ends the previous written sustain.
+      for (const prior of spans)
+        if (
+          prior.note.pitch === note.pitch &&
+          (prior.start < start || prior.continued)
+        )
+          prior.until = Math.min(prior.until, start);
+      const release = start + units(item.duration);
+      const until = release > end ? release : stop;
+      spans.push({ note, start, until, continued: false });
     }
+  }
+  for (const { note, until } of spans)
+    if (until > end) carry.set(note, until - end);
+  const boundaries = new Set([0, end]);
+  for (const { start, until } of spans) {
+    boundaries.add(start);
+    if (until < end) boundaries.add(until);
+  }
   let cursor = 0;
-  function add(to: number, pitches: Note[] = []) {
-    let tied = false;
+  for (const to of [...boundaries].sort((a, b) => a - b)) {
     while (cursor < to) {
-      const triplet = triplets.has(cursor) && pitches.length > 0;
+      const active = spans.filter((s) => s.start <= cursor && s.until > cursor);
+      const pitches = active
+        .map((s) => s.note)
+        .sort((a, b) => a.pitch - b.pitch);
+      const tied = active
+        .filter((s) => s.continued || s.start < cursor)
+        .map((s) => s.note);
+      const triplet = triplets.has(cursor);
       const span = triplet ? 16 : sizes.find((n) => n <= to - cursor);
       if (!span || cursor + span > to) throw Error("Unsupported subdivision");
       const dotted = !triplet && [144, 72, 36, 18, 9].includes(span);
@@ -68,27 +119,11 @@ function voice(notes: ScoreNote[], length: number) {
         dotted,
         triplet,
         tied,
+        outgoing: [],
       });
       cursor += span;
-      tied = pitches.length > 0;
     }
   }
-  for (const [index, start] of starts.entries()) {
-    add(start);
-    const chord = groups.get(start)!;
-    const next = starts[index + 1] ?? end;
-    // MIDI releases can overlap the next attack or stop a little short.
-    // A single stem describes the shared attack, independent of pedal time.
-    const held = Math.max(...chord.map((n) => units(n.duration)));
-    const until = triplets.has(start)
-      ? start + 16
-      : Math.min(next, start + Math.max(6, held));
-    add(
-      until,
-      chord.map((n) => n.note).sort((a, b) => a.pitch - b.pitch),
-    );
-  }
-  add(end);
   return out;
 }
 
@@ -96,11 +131,16 @@ export function planMeasures(score: Score, song: Song): Measure[] {
   const hands = new Map(song.tracks.map((t) => [t.id, t.hand]));
   // The guide stays available for unusually long, dense or irregular imports.
   if (score.measureCount > 2000) throw Error("Score too long");
-  return Array.from({ length: score.measureCount }, (_, index) => {
+  const carry = {
+    left: new Map<Note, number>(),
+    right: new Map<Note, number>(),
+  };
+  const measures: Measure[] = [];
+  for (let index = 0; index < score.measureCount; index++) {
     const bar = score.meter.measureAt(index);
     const notes = score.measures.get(index) ?? [];
     if (
-      notes.length > 128 ||
+      notes.length + carry.left.size + carry.right.size > 128 ||
       bar.length > 16 ||
       bar.length < 0.125 ||
       Math.abs(units(bar.length) / Q - bar.length) > 1e-5
@@ -110,9 +150,15 @@ export function planMeasures(score: Score, song: Song): Measure[] {
       voice(
         notes.filter((item) => hands.get(item.note.track) === hand),
         bar.length,
+        carry[hand],
       );
     const right = staff("right"),
       left = staff("left");
+    const previous = measures.at(-1);
+    if (previous) {
+      previous.right.at(-1)!.outgoing = right[0].tied;
+      previous.left.at(-1)!.outgoing = left[0].tied;
+    }
     const columns = new Set([...right, ...left].map((event) => event.offset))
       .size;
     const accidentals = notes.filter((n) =>
@@ -122,8 +168,10 @@ export function planMeasures(score: Score, song: Song): Measure[] {
     const pitches = right.flatMap((e) => e.notes.map((n) => n.pitch));
     // Reserve octave notation for a high passage, not an isolated ledger note.
     const octaveUp = Math.min(...pitches) >= 72 && Math.max(...pitches) >= 89;
-    return {
+    const octaveDown = left.some((e) => e.notes.some((n) => n.pitch < 29));
+    measures.push({
       octaveUp,
+      octaveDown,
       number: index + 1,
       start: bar.start,
       length: bar.length,
@@ -132,8 +180,9 @@ export function planMeasures(score: Score, song: Song): Measure[] {
       right,
       left,
       width,
-    };
-  });
+    });
+  }
+  return measures;
 }
 
 export function scoreLines(measures: Measure[], width: number) {

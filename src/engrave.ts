@@ -39,6 +39,7 @@ export interface Ink {
 function staffVoice(bar: Measure, hand: Staff) {
   const events = bar[hand],
     treble = hand === "right";
+  const shift = treble ? (bar.octaveUp ? -12 : 0) : bar.octaveDown ? 12 : 0;
   const notes = events.map((event) => {
     const rest = !event.notes.length;
     const note = new StaveNote({
@@ -48,7 +49,7 @@ function staffVoice(bar: Measure, hand: Staff) {
       keys: rest
         ? [treble ? "b/4" : "d/3"]
         : event.notes.map((n) =>
-            noteName(n.pitch - (treble && bar.octaveUp ? 12 : 0))
+            noteName(n.pitch + shift)
               .toLowerCase()
               .replace("♯", "#")
               .replace(/(-?\d+)$/, "/$1"),
@@ -57,7 +58,7 @@ function staffVoice(bar: Measure, hand: Staff) {
       dots: event.dotted ? 1 : 0,
     });
     if (event.dotted) Dot.buildAndAttach([note], { all: true });
-    if (!event.tied && event.notes.some((n) => n.staccato))
+    if (event.notes.some((n) => n.staccato && !event.tied.includes(n)))
       note.addModifier(
         new Articulation("a.").setPosition(Modifier.Position.ABOVE),
         0,
@@ -65,21 +66,10 @@ function staffVoice(bar: Measure, hand: Staff) {
     return note;
   });
   const groups: Tuplet[] = [];
-  const ties: StaveTie[] = [];
+
   for (const [i, event] of events.entries()) {
     if (event.triplet && Number.isInteger(event.offset))
       groups.push(new Tuplet(notes.slice(i, i + 3)));
-    if (event.tied) {
-      const indices = event.notes.map((_, j) => j);
-      ties.push(
-        new StaveTie({
-          firstNote: notes[i - 1],
-          lastNote: notes[i],
-          firstIndexes: indices,
-          lastIndexes: indices,
-        }),
-      );
-    }
   }
   const voice = new Voice({
     numBeats: bar.numerator,
@@ -93,7 +83,7 @@ function staffVoice(bar: Measure, hand: Staff) {
   const beams = Beam.generateBeams(notes, {
     groups: [new Fraction(compound ? 3 : 1, bar.denominator)],
   });
-  return { voice, notes, events, beams, groups, ties, hand };
+  return { voice, notes, events, beams, groups, hand };
 }
 
 /** One independent grand staff. VexFlow owns this SVG; React owns its host. */
@@ -124,6 +114,7 @@ function engrave(
   const columns = new Map<number, number>();
   const attacks = new Map<number, number>();
   const sum = line.reduce((a, b) => a + b.width, 0);
+  const lastGlyph = new Map<Staff, { glyph: StaveNote; notes: Note[] }>();
   let x = 38;
   for (const [index, bar] of line.entries()) {
     const w = ((width - 130) * bar.width) / sum + (index === 0 ? 72 : 0);
@@ -165,18 +156,48 @@ function engrave(
     );
     for (const [i, part] of parts.entries()) {
       part.voice.draw(ctx, staves[i]);
-      for (const glyph of [...part.beams, ...part.groups, ...part.ties])
+      for (const glyph of [...part.beams, ...part.groups])
         glyph.setContext(ctx).draw();
       part.notes.forEach((glyph, j) => {
         const event = part.events[j];
+        const ys = glyph.getYs();
+        if (ys.some((y) => y < 10 || y > lineHeight - 10))
+          throw Error("Note outside staff area");
+        const prior = lastGlyph.get(part.hand);
+        if (event.tied.length) {
+          const indices = event.tied.map((n) => event.notes.indexOf(n));
+          new StaveTie({
+            firstNote: prior?.glyph,
+            lastNote: glyph,
+            firstIndexes: prior
+              ? event.tied.map((n) => prior.notes.indexOf(n))
+              : indices,
+            lastIndexes: indices,
+          })
+            .setContext(ctx)
+            .draw();
+        }
+        // At a system break VexFlow draws the two halves independently.
+        if (index === line.length - 1 && event.outgoing.length) {
+          const indices = event.outgoing.map((n) => event.notes.indexOf(n));
+          new StaveTie({
+            firstNote: glyph,
+            firstIndexes: indices,
+            lastIndexes: indices,
+          })
+            .setContext(ctx)
+            .draw();
+        }
+        lastGlyph.set(part.hand, { glyph, notes: event.notes });
         const at = bar.start + event.offset;
         if (event.notes.length || !columns.has(at))
           columns.set(at, glyph.getAbsoluteX() + 6);
         // Grid positions are for printing only. A rolled attack keeps its
         // original time for the cursor and each head remains a seek target.
-        if (event.notes.length && !event.tied) {
+        const newNotes = event.notes.filter((n) => !event.tied.includes(n));
+        if (newNotes.length) {
           const start = Math.min(
-            ...event.notes.map(
+            ...newNotes.map(
               (note) => score.clock.at(note.start) - score.leadInBeats,
             ),
           );
@@ -192,7 +213,7 @@ function engrave(
           if (!element) throw Error("Missing engraved note");
           // The font's SVG text box can span both staves. Use just the head
           // for exact note seeks, above VexFlow's stem and chord hit boxes.
-          if (!event.tied) {
+          if (!event.tied.includes(note)) {
             const target = document.createElementNS(
               "http://www.w3.org/2000/svg",
               "rect",
@@ -202,7 +223,7 @@ function engrave(
               "x",
               String(glyph.noteHeads[k].getAbsoluteX() - 2),
             );
-            target.setAttribute("y", String(glyph.getYs()[k] - 7));
+            target.setAttribute("y", String(ys[k] - 7));
             target.setAttribute("width", "16");
             target.setAttribute("height", "14");
             targets.appendChild(target);
@@ -221,25 +242,28 @@ function engrave(
     label.setAttribute("class", "engraved-number");
     label.textContent = bar.number === 1 ? "♩ = " + bpm : String(bar.number);
     svg.appendChild(label);
-    if (bar.octaveUp) {
-      const starts = !previous?.octaveUp;
-      const ends = !line[index + 1]?.octaveUp;
+    for (const marking of ["octaveUp", "octaveDown"] as const) {
+      if (!bar[marking]) continue;
+      const above = marking === "octaveUp";
+      const starts = !previous?.[marking];
+      const ends = !line[index + 1]?.[marking];
       if (starts) {
         const octave = label.cloneNode() as SVGTextElement;
         octave.setAttribute("x", String(begin - 5));
         octave.setAttribute("class", "engraved-octave");
-        octave.textContent = "8va";
+        octave.setAttribute("y", above ? "30" : "272");
+        octave.textContent = above ? "8va" : "8vb";
         svg.appendChild(octave);
       }
       const bracket = document.createElementNS(svg.namespaceURI, "path");
       bracket.setAttribute(
         "d",
-        `M ${starts ? begin + 29 : x} 24 H ${x + w - 1}${ends ? " v8" : ""}`,
+        `M ${starts ? begin + 29 : x} ${above ? 24 : 268} H ${x + w - 1}${ends ? (above ? " v8" : " v-8") : ""}`,
       );
       bracket.setAttribute("stroke-dasharray", "5 3");
       bracket.setAttribute("fill", "none");
       svg.appendChild(bracket);
-      if (!starts) label.setAttribute("y", "16");
+      if (above && !starts) label.setAttribute("y", "16");
     }
     x += w;
   }

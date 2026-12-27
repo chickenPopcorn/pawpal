@@ -88,7 +88,7 @@ describe("engraved solo scores", () => {
     );
     const [bar] = planMeasures(buildScore(song), song);
     expect(bar.right.filter((e) => e.triplet)).toHaveLength(3);
-    expect(bar.right.filter((e) => e.tied)).toHaveLength(1);
+    expect(bar.right.filter((e) => e.tied.length)).toHaveLength(1);
     const paper = makePaper(buildScore(song), song);
     const page = paper.page(paper.layout(820), 0, 1, 820);
     expect(page.rows[0].svg.querySelectorAll("[data-note-id]")).toHaveLength(5);
@@ -153,5 +153,63 @@ describe("engraved solo scores", () => {
     expect(interpolate(points, "x", 10)).toBe(0);
     expect(interpolate(points, "beat", 2)).toBe(165);
     expect(interpolate(points, "x", 140)).toBeCloseTo(0.625);
+  });
+  it("keeps sustained pitches through barlines, new attacks and system changes", () => {
+    const held = makeNote(60, 3, 6);
+    const song = piece([held, makeNote(65, 4, 1), makeNote(67, 8.5, 0.5)]);
+    const score = buildScore(song);
+    const bars = planMeasures(score, song);
+    expect(bars[1].right[0].notes).toContain(held);
+    expect(bars[2].right[0].notes).toContain(held);
+    expect(bars[2].right.find((e) => e.offset === 1)?.notes).toEqual([]);
+    const paper = makePaper(score, song);
+    for (const width of [450, 1400]) {
+      const lines = paper.layout(width);
+      const rows = lines.map((_, i) => paper.page(lines, i, 1, width).rows[0]);
+      const targets = rows.flatMap((r) =>
+        Array.from(r.svg.querySelectorAll("[data-note-id]"), (n) =>
+          n.getAttribute("data-note-id"),
+        ),
+      );
+      expect(targets.sort()).toEqual(song.notes.map((n) => n.id).sort());
+      for (const row of rows) {
+        expect(row.svg.querySelector(".vf-stavetie")).not.toBeNull();
+        expect(row.svg.outerHTML).not.toContain("NaN");
+      }
+    }
+  });
+  it("falls back instead of skipping an intervening attack in a triplet", () => {
+    for (const extra of [0.125, 0.5, 0.875]) {
+      const song = piece(
+        [0, extra, 1 / 3, 2 / 3].map((t, i) => makeNote(61 + i, t, 1 / 3)),
+      );
+      expect(() => planMeasures(buildScore(song), song)).toThrow(/triplet/);
+    }
+  });
+  it("keeps A0 visible and seekable on the bass staff", () => {
+    const song = piece([makeNote(21, 0, 1, 2)]);
+    const paper = makePaper(buildScore(song), song);
+    const { svg } = paper.page(paper.layout(840), 0, 1, 840).rows[0];
+    const target = svg.querySelector("[data-note-id]")!;
+    expect(
+      Number(target.getAttribute("y")) + Number(target.getAttribute("height")),
+    ).toBeLessThan(LINE_HEIGHT);
+    expect(svg.querySelector(".engraved-octave")?.textContent).toBe("8vb");
+  });
+  it("ends a carried pitch when the same key is attacked again", () => {
+    const original = makeNote(60, 3, 3),
+      next = makeNote(60, 4, 1);
+    const song = piece([original, next]);
+    const [a, b] = planMeasures(buildScore(song), song);
+    expect(a.right.at(-1)?.outgoing).toEqual([]);
+    expect(b.right[0].notes).toEqual([next]);
+    expect(b.right[0].tied).toEqual([]);
+  });
+  it("uses the guide for a spread outside the available ledger space", () => {
+    const song = piece([makeNote(60, 0), makeNote(108, 2)]);
+    const paper = makePaper(buildScore(song), song);
+    expect(() => paper.page(paper.layout(840), 0, 1, 840)).toThrow(
+      /staff area/,
+    );
   });
 });
