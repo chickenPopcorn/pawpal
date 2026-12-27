@@ -2116,7 +2116,8 @@ footer a {
   flex-direction: column;
   gap: 0;
   padding: clamp(10px, 2vw, 24px);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: #f6f5f9;
 }
 .piano-expanded::backdrop {
@@ -2156,6 +2157,27 @@ footer a {
   min-height: 0;
   height: 0;
 }
+@media (max-height: 480px) {
+  .work-main.piano-expanded {
+    padding: 6px;
+  }
+  .piano-expanded .roll-caption,
+  .piano-expanded .sheet-timeline-legend {
+    display: none;
+  }
+  .work-main.piano-expanded .roll {
+    min-height: 164px;
+  }
+  .piano-expanded .sheet-timeline {
+    margin-bottom: 4px;
+  }
+  .piano-expanded .sheet-timeline-header {
+    padding-top: 2px;
+  }
+  .piano-expanded .sheet-timeline-svg {
+    height: clamp(115px, 100dvh - 280px, 160px);
+  }
+}
 @media (max-width: 700px), (max-height: 600px) {
   .song-navigation button {
     padding: 0 var(--space-3);
@@ -2168,8 +2190,9 @@ footer a {
   .fullscreen-song-title {
     font-size: 21px;
   }
+  /* A 132px keyboard needs room below the caption and falling notes. */
   .piano-expanded .roll {
-    min-height: 130px;
+    min-height: 214px;
   }
   .piano-expanded .roll-actions > span {
     display: none;
