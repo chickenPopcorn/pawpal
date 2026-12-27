@@ -367,16 +367,16 @@ export function validateSong(value: unknown, id: string): Song {
  * named after their content hash and served with a one-year cache, so the
  * browser keeps them until a song changes and gets a new name.
  */
-export async function loadLibrary(
+export async function openLibrary(
   url: (path: string) => string,
   fetcher: typeof fetch = fetch,
-): Promise<Song[]> {
-  const get = async (path: string, revalidate = false) => {
+) {
+  const get = async (path: string, revalidate = false, request = fetcher) => {
     // A stalled request must not hold the studio's loading screen forever.
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
-      const response = await fetcher(
+      const response = await request(
         url(path),
         revalidate
           ? { cache: "no-cache", signal: controller.signal }
@@ -405,9 +405,13 @@ export async function loadLibrary(
   );
   if (!shown.some((entry) => entry.collection === "classes"))
     fail("index.json", "George Bear’s Classes has no songs");
-  return Promise.all(
-    shown.map(async (entry) => {
-      const song = validateSong(await get(entry.song), entry.id);
+  return {
+    entries: shown,
+    async load(entry: LibraryEntry, request = fetcher): Promise<Song> {
+      const song = validateSong(
+        await get(entry.song, false, request),
+        entry.id,
+      );
       return {
         ...song,
         title: entry.title,
@@ -419,6 +423,6 @@ export async function loadLibrary(
           midi: entry.midi ? url(entry.midi) : undefined,
         },
       };
-    }),
-  );
+    },
+  };
 }

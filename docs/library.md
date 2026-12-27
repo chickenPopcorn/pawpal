@@ -4,7 +4,11 @@
 
 The songs live in the Supabase bucket `library`, not in this repository. Only
 signed-in users can read it (see [who can read the buckets](#who-can-read-the-buckets)).
-The app loads them after sign-in:
+After sign-in, the app requests the saved song first and fills in the other
+books in the background. If a song fails to load, use its Retry button
+above the library. A successful retry restores the song to its book without
+interrupting practice. An unavailable index or failure of every song still
+shows the studio retry screen.
 
 - `index.json` lists the songs in order, with each one's title, collection
   (`classes`, `movies`, `classical`, `songs` or `pops`) and file names. The app loads

@@ -112,3 +112,19 @@ describe("keyboard with the teacher duet", () => {
     expect(pianoKeyAt(duetSong, 0.001, height - 1, height)).toBe(48);
   });
 });
+
+describe("workbook keyboard hit testing", () => {
+  it("distinguishes the raised keys, controls, answers, and the two gaps", async () => {
+    const { workbookKeyAt, workbookKeys } =
+      await import("../src/workbookKeyboard");
+    for (const k of workbookKeys()) {
+      const hit = workbookKeyAt(k.x + k.width / 2, k.black ? 40 : 130, 148);
+      if (k.black && k.zone !== "play") expect(hit).toBeUndefined();
+      else expect(hit?.pitch).toBe(k.pitch);
+    }
+    for (const unit of [4.5, 20.5])
+      expect(workbookKeyAt(unit / 25, 100, 148)).toBeUndefined();
+    expect(workbookKeyAt(0.5, 1, 148)).toBeUndefined();
+    expect(workbookKeyAt(0.5, 150, 148)).toBeUndefined();
+  });
+});

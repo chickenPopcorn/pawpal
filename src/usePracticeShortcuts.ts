@@ -37,11 +37,9 @@ export function usePracticeShortcuts({
       'button,a[href],summary,[role="button"],[role="link"],[role="checkbox"],[role="radio"],[role="switch"]',
     );
     const playbackControl = control?.matches(".play");
-    const fullscreenControl = control?.matches(".fullscreen-toggle");
 
     if (event.key === " " || event.code === "Space") {
-      if (control && !playbackControl && !fullscreenControl) return;
-      // Full screen initially focuses Exit; Space must control playback there too.
+      if (control && !playbackControl) return;
       event.preventDefault();
       if (event.repeat || spaceHeld.current) return;
       spaceHeld.current = true;
@@ -54,7 +52,7 @@ export function usePracticeShortcuts({
       if (event.key === "ArrowLeft") onPreviousSong();
       else onNextSong();
     } else if (event.key === "Enter") {
-      if (control && !playbackControl && !fullscreenControl) return;
+      if (control && !playbackControl) return;
       event.preventDefault();
       if (event.repeat) return;
       if (playbackControl) {

@@ -101,7 +101,7 @@ mouse:
 - **E2**: next page
 - **F2**: hold 2 seconds to start the page over
 
-The page's notes are between C3 and C5. The computer shortcuts also play
+Tap or hold the same keys on the workbook keyboard, including the controls and any marked answer keys. The page's notes are between C3 and C5. The computer shortcuts also play
 them; on a workbook page L, ; and ' are G5, A5 and B5, and 1 to 4 are C2,
 D2, E2 and F2. See [Workbook games](workbook-games.md) for every page's plan.
 
@@ -118,10 +118,12 @@ select the previous/next song in the current book and start playback,
 as do the Previous/Next buttons in full screen. Mode,
 restart, playback, speed, time and full-screen controls share the row above the
 score.
+Play brings the score and piano into view. The starting hand guide stays just above them.
+In full screen, use More on smaller screens to change the mode, hands, speed or song.
 Full screen expands the score and waterfall and starts the selected practice
 mode. Enter opens full screen and starts playback; it also resumes a paused
 full-screen session. Space pauses or resumes in either view. These
-shortcuts stay inactive while editing a field. Escape returns to the page;
+shortcuts stay inactive while editing a field. When Exit has keyboard focus, Enter or Space activates Exit. Escape returns to the page;
 playback controls remain available in either view. The finger guide always shows
 animated bear paws directly from the source, with no saved display preference.
 Reduced-motion settings disable their animation.

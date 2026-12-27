@@ -14,7 +14,12 @@ function Harness({ onEnter }: { onEnter(): void }) {
       <aside id="outside" inert>
         Already inactive
       </aside>
-      <div id="stage" ref={screen.stage} data-expanded={screen.expanded}>
+      <div
+        tabIndex={-1}
+        id="stage"
+        ref={screen.stage}
+        data-expanded={screen.expanded}
+      >
         <button id="first">First control</button>
         <button id="resume" onClick={() => void screen.enter()}>
           Resume practice
@@ -101,7 +106,7 @@ describe("piano fullscreen", () => {
     await click("#launcher");
     expect(order).toEqual(["audio", "fullscreen"]);
     expect(expanded()).toBe("true");
-    expect(document.activeElement).toBe(button(".fullscreen-toggle"));
+    expect(document.activeElement).toBe(button("#stage"));
     expect(document.body.style.overflow).toBe("hidden");
     expect(button("#launcher").inert).toBe(true);
     await click(".fullscreen-toggle");
@@ -197,6 +202,7 @@ describe("piano fullscreen", () => {
   it("wraps keyboard focus inside the expanded piano", async () => {
     await mount();
     await click("#launcher");
+    button(".fullscreen-toggle").focus();
     await act(async () =>
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" })),
     );
@@ -258,7 +264,7 @@ describe("piano fullscreen", () => {
     await click("#launcher");
     await click(".fullscreen-toggle");
     expect(expanded()).toBe("true");
-    expect(document.activeElement).toBe(button(".fullscreen-toggle"));
+    expect(document.activeElement).toBe(button("#stage"));
     expect(button("#launcher").inert).toBe(true);
   });
 

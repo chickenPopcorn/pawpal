@@ -1,6 +1,7 @@
 import { Studio } from "./controller";
 import { BrowserStorageError, CloudSync, UnsentChangesError } from "./cloud";
-import { LIBRARY_BUCKET, loadLibrary } from "./library";
+import { LIBRARY_BUCKET, openLibrary, type LibraryEntry } from "./library";
+import { settings } from "./storage";
 import type { Song } from "./song";
 import { StudioClaim } from "./studioClaim";
 import { firstName, signedInFetch, supabase } from "./supabase";
@@ -44,16 +45,82 @@ export let currentUser: string | null = null;
  */
 const libraryUrl = (path: string) =>
   `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/authenticated/${LIBRARY_BUCKET}/${path}`;
-let library: Promise<Song[]> | undefined;
-/** The song library, loaded once per page; a failed load is tried again. */
-function loadSongs() {
-  library ??= signedInFetch()
-    .then((fetcher) => loadLibrary(libraryUrl, fetcher))
-    .catch((error) => {
-      library = undefined;
+/** Per-session downloads. Background arrivals never change the current piece. */
+export interface UnavailableSong {
+  id: string;
+  title: string;
+  retrying: boolean;
+  retry: () => void;
+}
+export let unavailableSongs: UnavailableSong[] = [];
+export let pendingSongs = 0;
+
+async function loadSongs(sync: CloudSync) {
+  const [library] = await Promise.all([
+    signedInFetch().then((fetcher) => openLibrary(libraryUrl, fetcher)),
+    sync.pull(),
+  ]);
+  if (loading !== sync) throw new Error("Session replaced");
+  const { entries } = library;
+  const chosen = settings().selected;
+  const first = entries.find((entry) => entry.id === chosen) ?? entries[0];
+  const ready = new Map<string, Song>();
+  const failed = new Map<string, UnavailableSong>();
+  const ordered = () => entries.flatMap((entry) => ready.get(entry.id) ?? []);
+  function publish() {
+    if (cloud !== sync) return;
+    studio.songs = ordered();
+    unavailableSongs = Array.from(failed.values());
+    pendingSongs = entries.length - ready.size - failed.size;
+    studio.emit();
+  }
+  async function load(entry: LibraryEntry, retrying = false) {
+    try {
+      const song = await library.load(
+        entry,
+        retrying ? await signedInFetch() : undefined,
+      );
+      ready.set(entry.id, song);
+      failed.delete(entry.id);
+      return song;
+    } catch (error) {
+      const problem: UnavailableSong = {
+        id: entry.id,
+        title: entry.title,
+        retrying: false,
+        retry() {
+          if (cloud !== sync || failed.get(entry.id) !== problem) return;
+          failed.set(entry.id, { ...problem, retrying: true });
+          publish();
+          void load(entry, true).catch(() => {
+            /* The row offers another retry. */
+          });
+        },
+      };
+      failed.set(entry.id, problem);
       throw error;
-    });
-  return library;
+    } finally {
+      publish();
+    }
+  }
+
+  // Request the saved piece first. If it fails, open on the first usable
+  // alternative. An invalid index or no playable songs still gets a page retry.
+  const rest = entries.filter((entry) => entry !== first);
+  try {
+    await load(first);
+  } catch (error) {
+    if (!rest.length || loading !== sync) throw error;
+    await Promise.any(rest.map((entry) => load(entry)));
+  }
+  return {
+    songs: ordered(),
+    start() {
+      publish();
+      if (ready.has(first.id))
+        void Promise.allSettled(rest.map((entry) => load(entry)));
+    },
+  };
 }
 /** The open studio's session, to return to if sign-out fails. */
 let readyGate: Extract<Gate, { status: "ready" }> | null = null;
@@ -131,9 +198,9 @@ async function openStudio(userId: string, email: string) {
   setGate({ status: "loading" });
   const sync = new CloudSync(client, userId);
   loading = sync;
-  let songs: Song[];
+  let library: Awaited<ReturnType<typeof loadSongs>>;
   try {
-    [songs] = await Promise.all([loadSongs(), sync.pull()]);
+    library = await loadSongs(sync);
   } catch (error) {
     // Replaced meanwhile, or another tab took the studio over: that state
     // stays on screen.
@@ -151,7 +218,8 @@ async function openStudio(userId: string, email: string) {
   if (currentUser !== userId || loading !== sync) return;
   loading = null;
   cloud = sync;
-  studio = new Studio(songs, sync);
+  studio = new Studio(library.songs, sync);
+  library.start();
   sync.onChange = () => studio.emit();
   // Signed in, the learner has a name from the start: the account's.
   // Once only: a name cleared on purpose stays blank.

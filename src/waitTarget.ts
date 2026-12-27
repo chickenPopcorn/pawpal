@@ -1,5 +1,6 @@
 import type { Group } from "./engine";
 import {
+  fingerNames,
   noteName,
   suggestedFinger,
   type Hand,
@@ -46,4 +47,24 @@ export function describeWaitTarget(
       .join(", ");
   });
   return `Next: ${parts.join("; ")}.`;
+}
+
+/** Wait rejects a wrong pitch only after the press reaches the current gate. */
+export function waitCorrection(
+  song: Song,
+  gate: Group | undefined,
+  hit: ReadonlySet<string>,
+  down: ReadonlySet<number>,
+  pitch: number,
+) {
+  const target = gate?.notes.find((n) => !hit.has(n.id) || !down.has(n.pitch));
+  const played = "You played " + noteName(pitch) + ".";
+  if (!target) return played;
+  const hand = song.tracks.find((track) => track.id === target.track)?.hand;
+  const finger = hand && suggestedFinger(target, hand);
+  const which = finger
+    ? fingerNames[finger] + (finger === 1 ? "" : " finger")
+    : "hand";
+  const hint = hand && hand !== "off" ? " with your " + hand + " " + which : "";
+  return played + " Try " + noteName(target.pitch) + hint + ".";
 }

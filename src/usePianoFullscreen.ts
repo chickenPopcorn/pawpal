@@ -73,7 +73,8 @@ export function usePianoFullscreen(onEnter: () => void) {
       }
       if (branch.parentElement === document.body) break;
     }
-    element.querySelector<HTMLButtonElement>(".fullscreen-toggle")?.focus();
+    // Neutral focus keeps practice shortcuts available without hijacking Exit.
+    element.focus({ preventScroll: true });
     const keyboard = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         // Native popovers get the first Escape even when Tab moved focus to
@@ -89,7 +90,11 @@ export function usePianoFullscreen(onEnter: () => void) {
         ].filter((control) => control.getClientRects().length > 0);
         const first = controls[0],
           last = controls.at(-1);
-        if (event.shiftKey && document.activeElement === first) {
+        if (
+          event.shiftKey &&
+          (document.activeElement === first ||
+            document.activeElement === element)
+        ) {
           event.preventDefault();
           last?.focus();
         } else if (!event.shiftKey && document.activeElement === last) {
