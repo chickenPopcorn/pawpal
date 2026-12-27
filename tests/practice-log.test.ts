@@ -114,6 +114,41 @@ describe("practice log", () => {
     );
   });
 
+  it("excludes expired history before the first save and after a refresh", () => {
+    const day = addDays("2026-10-18", -HISTORY_DAYS);
+    stored.set(
+      sessionKey("old"),
+      JSON.stringify({
+        id: "old",
+        day,
+        startedAt: "",
+        seconds: 300,
+        songs: {},
+      }),
+    );
+    const log = new PracticeLog(clock);
+    expect(log.totals().has(day)).toBe(false);
+    log.refresh();
+    expect(log.totals().has(day)).toBe(false);
+  });
+
+  it("expires the oldest included day at local midnight without a save", () => {
+    const day = addDays("2026-10-18", 1 - HISTORY_DAYS);
+    stored.set(
+      sessionKey("boundary"),
+      JSON.stringify({
+        id: "boundary",
+        day,
+        startedAt: "",
+        seconds: 300,
+        songs: {},
+      }),
+    );
+    const log = new PracticeLog(clock);
+    expect(log.totals("2026-10-18").get(day)).toBe(300);
+    expect(log.totals("2026-10-19").has(day)).toBe(false);
+  });
+
   it("keeps sessions across reloads, dropping malformed and old ones", () => {
     const old: PracticeSession = {
       id: "old",

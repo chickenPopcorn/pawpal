@@ -200,9 +200,11 @@ export class PracticeLog {
   }
 
   /** Seconds practiced on each day, the session in progress included. */
-  totals(): Map<string, number> {
+  totals(today = this.today()): Map<string, number> {
+    const oldest = addDays(today, 1 - HISTORY_DAYS);
     const totals = new Map<string, number>();
     for (const s of this.sessions.values()) {
+      if (s.day < oldest) continue;
       const seconds = s === this.current ? Math.floor(this.exact) : s.seconds;
       totals.set(s.day, (totals.get(s.day) ?? 0) + seconds);
     }
