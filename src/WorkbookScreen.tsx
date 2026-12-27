@@ -926,13 +926,26 @@ export const Workbook = memo(function Workbook({
                 Back to library
               </button>
             )}
-            <span>
-              {!game.finished
-                ? `Step ${shownStep + 1} of ${lines.length}`
-                : next
-                  ? `Next: page ${next.page} (E2)`
-                  : "Last page so far"}
-            </span>
+            {game.finished ? (
+              <>
+                <button type="button" onClick={onLeave}>
+                  Back to song
+                </button>
+                {next && (
+                  <button
+                    className="primary"
+                    type="button"
+                    onClick={() => onPage(next.page)}
+                  >
+                    Next page · {next.page}
+                  </button>
+                )}
+              </>
+            ) : (
+              <span>
+                Step {shownStep + 1} of {lines.length}
+              </span>
+            )}
           </div>
         </div>
         <p className="workbook-hint" role="status">

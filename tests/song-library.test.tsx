@@ -228,7 +228,7 @@ describe("song library", () => {
   it("clears an unrelated search when revealing a selected source arrangement", async () => {
     await render({ songs: [...songs, fullPiano] });
     await type("waltz");
-    await click(groupToggle("lesson-3"));
+    expect(groupToggle("lesson-3")).toBeNull();
     await render({ selected: fullPiano.id });
     expect(groupContent("lesson-3").hidden).toBe(false);
     expect(search().value).toBe("");
@@ -266,7 +266,7 @@ describe("song library", () => {
   it("reveals an externally selected song even if its group and search hid it", async () => {
     await render();
     await type("frere");
-    await click(groupToggle("lesson-3"));
+    expect(groupToggle("lesson-3")).toBeNull();
     await render({ selected: songs[2].id });
     expect(groupContent("lesson-3").hidden).toBe(false);
     expect(search().value).toBe("");
@@ -305,12 +305,16 @@ describe("song library", () => {
     await render();
     await type("no such melody");
     expect(titles()).toEqual([]);
-    const messages = Array.from(
-      container.querySelectorAll(".library-empty"),
-      (element) => element.textContent,
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(
+      "No matches",
     );
-    expect(messages).toEqual(Array(4).fill("No matches in this book."));
-    await type("");
+    expect(container.querySelectorAll(".library-section")).toHaveLength(0);
+    await click(
+      container.querySelector<HTMLButtonElement>(
+        '[aria-label="Clear search"]',
+      )!,
+    );
+    expect(document.activeElement).toBe(search());
     expect(titles()).toHaveLength(songs.length);
   });
 
@@ -458,6 +462,18 @@ describe("Music Workbook 3", () => {
         (b) => b.firstChild!.textContent,
       ),
     ).toEqual(["Page 10 · Treble Clef D and Bass Clef D"]);
+  });
+
+  it("finds the workbook by activity and book title with matching counts", async () => {
+    await render({ workbook: workbook() });
+    await type("crayon keys");
+    expect(titles()).toHaveLength(8);
+    expect(groupToggle("workbook-3").textContent).toMatch(/8$/);
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(
+      "8 results",
+    );
+    await type("Music Workbook 3");
+    expect(titles()).toHaveLength(45);
   });
 
   it("finds pages by title when searching", async () => {

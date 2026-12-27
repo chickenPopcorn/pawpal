@@ -479,9 +479,7 @@ const KeyboardHelp = memo(function KeyboardHelp({
       className="keyboard-help"
       onToggle={(e) => setShowKeys(e.currentTarget.open)}
     >
-      <summary>
-        Try the on-screen keys <span>or use your computer keyboard</span>
-      </summary>
+      <summary>Play with computer keys or tap the piano</summary>
       <p>
         Left hand: Z X C V B N M · Right hand: A W S E D F T G Y H U J K. You
         can also click the piano keys. These are practice inputs; your USB piano
@@ -589,7 +587,11 @@ export function App({
     },
     [userId],
   );
-  const leaveWorkbook = useCallback(() => setPageRequest(null), []);
+  const returningToSong = useRef(false);
+  const leaveWorkbook = useCallback(() => {
+    returningToSong.current = true;
+    setPageRequest(null);
+  }, []);
   const workbook = useMemo(
     () => ({
       pages: WORKBOOK_PAGES,
@@ -615,6 +617,15 @@ export function App({
   const [optionsOpen, setOptionsOpen] = useState(false);
   const expanded = fullscreen.expanded;
   const stage = fullscreen.stage;
+  useLayoutEffect(() => {
+    if (!page && returningToSong.current) {
+      returningToSong.current = false;
+      stage.current
+        ?.querySelector<HTMLButtonElement>(".play")
+        ?.focus({ preventScroll: true });
+      stage.current?.scrollIntoView({ block: "start" });
+    }
+  }, [page, stage]);
   useLayoutEffect(() => {
     // Keep the setup guide available above the stage. Only move on entry to play.
     if (playing && !expanded && !page)
@@ -851,6 +862,28 @@ export function App({
       {/* After a click, say why the piano is not connected yet. */}
       {connectTried && !connected && !connecting && (
         <p className="connection">{studio.midi.message}</p>
+      )}
+      {!page && (
+        <>
+          <div className="mobile-resume">
+            <span>
+              <strong>{studio.song.title}</strong>
+              <small>
+                {Math.floor((practiceTotals.get(today) ?? 0) / 60)} of{" "}
+                {s.dailyGoalMinutes} minutes today
+              </small>
+            </span>
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || studio.outputChanging}
+              onClick={() => void toggle()}
+            >
+              {playing ? "Pause practice" : "Resume practice"}
+            </button>
+          </div>
+          <KeyboardHelp shift={studio.octaveShift} />
+        </>
       )}
       <div className="body">
         <aside className="sidebar" ref={library}>
@@ -1100,7 +1133,9 @@ export function App({
                         aria-label={
                           fullscreen.expanded
                             ? "Exit full screen"
-                            : "Full screen piano"
+                            : playing
+                              ? "Full screen"
+                              : "Full screen & play"
                         }
                         aria-expanded={fullscreen.expanded}
                         aria-controls="piano-stage"
@@ -1110,14 +1145,17 @@ export function App({
                         title={
                           fullscreen.expanded
                             ? "Exit full screen (Esc)"
-                            : "Full screen and play (Enter)"
+                            : playing
+                              ? "Full screen"
+                              : "Full screen and play (Enter)"
                         }
                         onClick={() => void fullscreen.toggle()}
                       >
                         <span aria-hidden="true">
                           {fullscreen.expanded ? "↙" : "⛶"}
                         </span>
-                        {/* Icon only beside the controls, so they fit one row. */}
+                        {!expanded &&
+                          (playing ? "Full screen" : "Full screen & play")}
                         {expanded && (
                           <span className="exit-text">
                             Exit<span> full screen</span>
@@ -1280,7 +1318,6 @@ export function App({
                   loopEnd={studio.loopEnd}
                 />
               </section>
-              <KeyboardHelp shift={studio.octaveShift} />
             </>
           )}
           <footer>
