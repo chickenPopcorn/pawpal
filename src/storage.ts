@@ -221,7 +221,7 @@ export function clearAccountData() {
   // Only what the account holds. It keeps practice sessions too, so the
   // calendar comes back with the next sign-in, on any device.
   const account = (key: string) =>
-    ["settings", "owner", "pending"].includes(key) ||
+    ["settings", "pending"].includes(key) ||
     key.startsWith("progress:") ||
     key.startsWith("practice:");
   try {
@@ -235,5 +235,10 @@ export function clearAccountData() {
         keys.push(key);
     }
     for (const key of keys) localStorage.removeItem(key);
-  } catch {}
+    // Leave ownership in place if a partial cleanup needs to be retried.
+    localStorage.removeItem(storageKey("owner"));
+    return true;
+  } catch {
+    return false;
+  }
 }

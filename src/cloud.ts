@@ -205,7 +205,8 @@ export class CloudSync implements SyncHooks {
     // Another account's settings and progress must not show in, or upload
     // to, this one.
     const owner = read<string | null>("owner", null);
-    if (owner && owner !== this.userId) clearAccountData();
+    if (owner && owner !== this.userId && !clearAccountData())
+      throw new BrowserStorageError();
     // The first account on this browser takes what was saved here before
     // sign-in existed, where the account has nothing for it.
     const adopting = !owner;
@@ -640,7 +641,14 @@ export class CloudSync implements SyncHooks {
     // Before pull() finished, such as from a failed load, this browser cannot
     // tell which of its sessions the account has, and sign-out clears them:
     // send them all first. The account keeps the larger copy of each.
-    if (!force && !this.loaded && !this.stopped) {
+    // A failed account switch can leave another learner's sessions here.
+    const owner = read<string | null>("owner", null);
+    if (
+      !force &&
+      !this.loaded &&
+      !this.stopped &&
+      (!owner || owner === this.userId)
+    ) {
       const since = addDays(localDay(new Date()), 1 - HISTORY_DAYS);
       for (const session of storedSessions())
         if (session.day >= since) this.queuedPractice[session.id] ??= session;
