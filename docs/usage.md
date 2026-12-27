@@ -15,6 +15,9 @@ section per class book of _Music for Little Mozarts_:
 - **Music Lesson Book 3**: all 42 pieces in the book (pages 5–47), in C and
   Middle C positions, transcribed the same way, each with its printed teacher
   duet.
+- **Little Mozarts Perform The Nutcracker**: the eight pieces on pages 6–21,
+  in book order, with teacher duets. Search for “Nutcracker” to see them all.
+  Tempos are practice suggestions based on the printed markings.
 
 Each song includes suggested finger numbers on the score, falling notes, active
 keys and Wait for me practice, plus starting hand positions. The library
