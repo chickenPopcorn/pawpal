@@ -6,7 +6,9 @@ on:
     # also drop tag pushes, so tags are listed too.
     branches-ignore: ["gh-readonly-queue/**"]
     tags: ["**"]
+  # Also refresh the review gate on retarget and ready-for-review events.
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, edited]
   merge_group:
 jobs:
   test-and-build:

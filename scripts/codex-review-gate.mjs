@@ -174,11 +174,46 @@ function acknowledgeStarts(checkpoint, summary, sha, context) {
   }
 }
 
-function pullRequestNumber(context) {
+// Trust the PR's current metadata from the base repository. A workflow name
+// alone is insufficient, and the run may belong to a previous push.
+function matchesRun(pr, run) {
+  return (
+    pr.state === "open" &&
+    pr.base?.ref === "main" &&
+    pr.head?.sha === run.head_sha &&
+    pr.head.ref === run.head_branch &&
+    pr.head.repo?.id === run.head_repository.id
+  );
+}
+
+export async function resolveReviewPull(github, context) {
+  const run = context.payload.workflow_run;
+  if (
+    run?.event !== "pull_request" ||
+    run.path !== ".github/workflows/checks.yml" ||
+    !run.head_repository?.id ||
+    !run.head_repository.owner?.login ||
+    !run.head_branch ||
+    !run.head_sha
+  )
+    return;
+  const pulls = await github.paginate(github.rest.pulls.list, {
+    ...context.repo,
+    state: "open",
+    base: "main",
+    head: `${run.head_repository.owner.login}:${run.head_branch}`,
+    per_page: 100,
+  });
+  const matches = pulls.filter((pr) => matchesRun(pr, run));
+  if (matches.length === 1) return matches[0].number;
+}
+
+function pullRequestNumber(context, resolvedNumber) {
   const value =
     context.payload.pull_request?.number ??
     context.payload.issue?.number ??
-    context.payload.inputs?.pull_request_number;
+    context.payload.inputs?.pull_request_number ??
+    resolvedNumber;
   const number =
     typeof value === "string" && /^[1-9]\d*$/.test(value)
       ? Number(value)
@@ -741,16 +776,21 @@ async function codexThreadResolution(
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function runCodexReviewGate(
-  { github, context, core, sleep = wait },
+  { github, context, core, sleep = wait, resolvedNumber },
   recheck = false,
 ) {
-  const number = pullRequestNumber(context);
+  const number = pullRequestNumber(context, resolvedNumber);
   const repo = { owner: context.repo.owner, repo: context.repo.repo };
   const getPullRequest = () =>
     github.rest.pulls.get({ ...repo, pull_number: number });
   let { data: pullRequest } = await getPullRequest();
   if (pullRequest.state !== "open") {
     core.info(`Skipping closed pull request #${number}.`);
+    return { skipped: true };
+  }
+  const run = context.payload.workflow_run;
+  if (run && !matchesRun(pullRequest, run)) {
+    core.info("Skipping superseded PR checks.");
     return { skipped: true };
   }
   const initialSha = pullRequest.head.sha;
@@ -910,7 +950,10 @@ export async function runCodexReviewGate(
     const settled =
       reviewTime(summary, "code_review") + SILENT_REVIEW_SETTLE_MS;
     await sleep(Math.max(settled - Date.now(), 0) + 1000);
-    return runCodexReviewGate({ github, context, core, sleep }, true);
+    return runCodexReviewGate(
+      { github, context, core, sleep, resolvedNumber },
+      true,
+    );
   }
   return publish(
     evaluateSummary(
