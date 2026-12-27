@@ -292,6 +292,23 @@ describe("the story player", () => {
     expect(story.playing).toBe("");
   });
 
+  it("does not cache a late track body after disposal", async () => {
+    const story = await loaded();
+    let resolve!: (blob: Blob) => void;
+    const blob = vi.fn(
+      () =>
+        new Promise<Blob>((done) => {
+          resolve = done;
+        }),
+    );
+    get.mockResolvedValueOnce({ ok: true, blob } as unknown as Response);
+    const playing = story.play("piece-2");
+    await vi.waitFor(() => expect(blob).toHaveBeenCalled());
+    story.dispose();
+    resolve(new Blob());
+    await playing;
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
   it("plays one story at a time", async () => {
     const story = await loaded();
     const first = story.play("piece-2");
