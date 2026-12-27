@@ -1,0 +1,131 @@
+import { expect, test } from "./fake-supabase";
+
+for (const book of ["movies", "classical"])
+  test(
+    "engraving, seeking and guide for " + book,
+    async ({ page, supabase }) => {
+      // Reuse the fixture's own notes and vary just the book that publishes them.
+      await page.route("**/library/index.json", async (route) => {
+        if (route.request().method() !== "GET") return route.fallback();
+        const { LIBRARY } = await import("./fake-supabase");
+        const songs = LIBRARY.map(({ entry }) =>
+          entry.collection === "movies"
+            ? { ...entry, collection: book }
+            : entry,
+        );
+        return route.fulfill({
+          headers: { "access-control-allow-origin": "*" },
+          json: { version: 1, songs },
+        });
+      });
+      const chunks: string[] = [];
+      page.on("request", (r) => {
+        if (r.url().includes("/engrave-")) chunks.push(r.url());
+      });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto("/");
+      await expect(page.locator(".sheet-note-label").first()).toBeVisible();
+      expect(chunks).toHaveLength(0);
+      await page.locator('[aria-controls="library-' + book + '"]').click();
+      await page.locator("#library-" + book + " .song").click();
+      const sheet = page.getByRole("slider", {
+        name: "Song position on sheet music",
+      });
+      const guide = page.getByRole("button", { name: "Show guide" });
+      await expect(guide).toBeVisible();
+      await expect(
+        page.locator(".engraved-ink .vf-notehead").first(),
+      ).toBeVisible();
+      await expect(page.locator(".sheet-note-label")).toHaveCount(0);
+      expect(chunks.length).toBeGreaterThan(0);
+      await sheet.press("Home");
+      await sheet.press("ArrowRight");
+      const t = Number(await sheet.getAttribute("aria-valuenow"));
+      expect(t).toBeGreaterThan(0);
+      const next = sheet.locator("[data-note-id]").last();
+      await next.click();
+      expect(Number(await sheet.getAttribute("aria-valuenow"))).toBeGreaterThan(
+        t,
+      );
+      const before = await sheet.getAttribute("aria-valuenow");
+      await guide.click();
+      await expect(page.locator(".sheet-note-label").first()).toBeVisible();
+      expect(await sheet.getAttribute("aria-valuenow")).toBe(before);
+      await page.getByRole("button", { name: "Show score" }).click();
+      await expect(guide).toBeVisible();
+      await sheet.press("Home");
+      const box = (await sheet.boundingBox())!;
+      await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2, {
+        steps: 5,
+      });
+      await page.mouse.up();
+      expect(Number(await sheet.getAttribute("aria-valuenow"))).toBeGreaterThan(
+        t,
+      );
+      await page.setViewportSize({ width: 390, height: 844 });
+      // An enabled loop clamps seeks to just before its end.
+      const loop = page.getByRole("button", { name: "Loop passage" });
+      if ((await loop.getAttribute("aria-pressed")) === "true")
+        await loop.click();
+      await sheet.press("End");
+      await expect(guide).toBeVisible();
+      expect(await sheet.getAttribute("aria-valuenow")).toBe(
+        await sheet.getAttribute("aria-valuemax"),
+      );
+      await page.locator('[aria-controls="library-recital-3"]').click();
+      await page.locator("#library-recital-3 .song").click();
+      await expect(guide).toHaveCount(0);
+      await expect(page.locator(".sheet-note-label").first()).toBeVisible();
+      expect(supabase.unexpected).toHaveLength(0);
+    },
+  );
+
+test("a missing notation module leaves the practice guide playable", async ({
+  page,
+}) => {
+  await page.route("**/assets/engrave-*.js", (route) => route.abort());
+  await page.goto("/");
+  await page.locator('[aria-controls="library-movies"]').click();
+  await page.locator("#library-movies .song").click();
+  await expect(page.getByRole("button", { name: "Guide only" })).toBeDisabled();
+  await expect(page.locator(".sheet-note-label").first()).toBeVisible();
+  await page.locator(".play").click();
+  await expect(page.locator(".play")).toContainText("Pause");
+});
+
+test("Listen advances across display switches on a two-system score", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1680, height: 1050 });
+  await page.goto("/");
+  await page.locator('[aria-controls="library-movies"]').click();
+  await page.locator("#library-movies .song").click();
+  const rows = page.locator(".engraved-ink > svg");
+  await expect(rows).toHaveCount(2);
+  await page
+    .getByRole("group", { name: "Practice mode" })
+    .getByRole("button", { name: "Listen" })
+    .click();
+  const sheet = page.locator(".sheet-timeline-svg");
+  const position = async () =>
+    Number(await sheet.getAttribute("aria-valuenow"));
+  const marker = sheet.locator(".sheet-playhead");
+  const x = async () => (await marker.boundingBox())!.x;
+  await sheet.press("Home");
+  const start = await x();
+  await page.locator(".play").click();
+  await expect.poll(x, { timeout: 10000 }).toBeGreaterThan(start + 5);
+  const before = await position();
+  await page.getByRole("button", { name: "Show guide" }).click();
+  await expect(page.locator(".sheet-note-label").first()).toBeVisible();
+  await expect.poll(position).toBeGreaterThan(before);
+  const during = await position();
+  await page.getByRole("button", { name: "Show score" }).click();
+  await expect(rows).toHaveCount(2);
+  await expect.poll(position).toBeGreaterThan(during);
+  await expect(page.locator(".play")).toContainText("Pause");
+  await page.locator(".play").click();
+  await expect(page.locator(".play")).toContainText("Play");
+});

@@ -2554,3 +2554,46 @@ footer a {
     padding: 10px 16px;
   }
 }
+
+.sheet-timeline.engraved {
+  background: #fff;
+}
+.engraved .sheet-timeline-header {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.score-mode {
+  font-size: var(--text-xs);
+  color: var(--accent-text);
+  padding: 4px 10px;
+  min-height: 30px;
+}
+.engraved-octave {
+  font: italic 600 15px var(--score-font);
+  stroke: none;
+  fill: var(--text);
+}
+.engraved-number {
+  font: italic 15px var(--score-font);
+  stroke: none;
+  fill: var(--text);
+}
+.engraved-ink .vf-notehead.dimmed {
+  opacity: 0.5;
+}
+.engraved-ink .vf-notehead.playing {
+  color: var(--accent);
+}
+.engraved-ink .vf-notehead.playing[data-hand="left"] {
+  color: var(--left-text);
+}
+.engraved-ink .vf-notehead.playing,
+.engraved-ink .vf-notehead.playing * {
+  fill: currentColor;
+  stroke: currentColor;
+}
+@media (min-width: 1250px) and (min-height: 940px) {
+  .work-main .engraved .sheet-timeline-svg {
+    height: min(47dvh, 520px);
+  }
+}
