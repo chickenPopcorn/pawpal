@@ -216,6 +216,60 @@ export function buildScore(song: Song) {
   };
 }
 
+/** Keep empty stretches sparse, including long silences in imported MIDI. */
+export function scoreSpacing(
+  score: ReturnType<typeof buildScore>,
+  song: Song,
+  base: number,
+) {
+  const hands = new Map(song.tracks.map((t) => [t.id, t.hand]));
+  const changes: { bar: number; x: number; width: number }[] = [];
+  let extra = 0;
+  for (const [bar, items] of [...score.measures].sort(([a], [b]) => a - b)) {
+    const length = score.meter.measureAt(bar).length;
+    const previous = new Map<string, number>();
+    let gap = length;
+    for (const item of items) {
+      const hand = hands.get(item.note.track);
+      if (!hand || hand === "off") continue;
+      const last = previous.get(hand);
+      if (last !== undefined && item.offset - last > 0.0001)
+        gap = Math.min(gap, item.offset - last);
+      previous.set(hand, item.offset);
+    }
+    for (const offset of previous.values())
+      gap = Math.min(gap, length - offset);
+    // Leave space for the pitch, finger and accidental. Bound extreme MIDI jitter.
+    const width = Math.max(base, Math.min(2048, (52 * length) / gap));
+    if (width > base) {
+      changes.push({ bar, x: base * bar + extra, width });
+      extra += width - base;
+    }
+  }
+  const at = (coordinate: number) => {
+    const change = changes[lastIndexAtOrBefore(changes, "bar", coordinate)];
+    if (!change) return coordinate * base;
+    const delta = coordinate - change.bar;
+    return (
+      change.x +
+      Math.min(1, delta) * change.width +
+      Math.max(0, delta - 1) * base
+    );
+  };
+  const inverse = (x: number) => {
+    const change = changes[lastIndexAtOrBefore(changes, "x", x)];
+    if (!change) return x / base;
+    const delta = x - change.x;
+    return (
+      change.bar +
+      Math.min(1, delta / change.width) +
+      Math.max(0, delta - change.width) / base
+    );
+  };
+  return { at, inverse };
+}
+type Spacing = ReturnType<typeof scoreSpacing>;
+
 /** Follow the music continuously, retaining one extra bar at the incoming edge. */
 export function scoreViewport(
   beat: number,
@@ -223,6 +277,7 @@ export function scoreViewport(
   meter: MeterMap,
   count = 3,
   width = 960,
+  spacing?: Spacing,
 ) {
   const measures = Math.max(1, Math.floor(total));
   const size = Math.max(1, Math.min(Math.floor(count), measures));
@@ -230,24 +285,34 @@ export function scoreViewport(
   const available = viewWidth - SCORE_PREFIX - SCORE_MARGIN;
   // Leave room for the opening inset and the final note's head and label.
   const measureWidth = (available - 48) / size;
+  const at = spacing?.at ?? ((n: number) => n * measureWidth);
   // Let the opening notes move across the page, then hold the reading position
   // near the first third while leaving most of the score available to look ahead.
   const camera = Math.max(
     0,
     Math.min(
-      (measures - size) * measureWidth,
-      meter.coordinate(Math.max(0, beat)) * measureWidth +
-        SCORE_INSET -
-        available * 0.34,
+      at(measures) - size * measureWidth,
+      at(meter.coordinate(Math.max(0, beat))) + SCORE_INSET - available * 0.34,
     ),
   );
-  const first = Math.min(measures - size, Math.floor(camera / measureWidth));
+  const first = spacing
+    ? Math.max(
+        0,
+        Math.min(measures - 1, Math.floor(spacing.inverse(camera) + 1e-10)),
+      )
+    : Math.min(measures - size, Math.floor(camera / measureWidth));
   return {
     first,
-    last: Math.min(measures, first + size + 1),
+    last: Math.min(
+      measures,
+      spacing
+        ? Math.ceil(spacing.inverse(camera + available))
+        : first + size + 1,
+    ),
     viewWidth,
     measureWidth,
-    offset: camera - first * measureWidth,
+    offset: camera - at(first),
+    spacing,
   };
 }
 
@@ -259,15 +324,19 @@ export function scoreBeatAtX(
   measureWidth: number,
   meter: MeterMap,
   offset = 0,
+  spacing?: Spacing,
 ) {
   const last = Math.max(firstMeasure + 1, lastMeasure);
   const width = Math.max(36, measureWidth);
+  const distance = x + offset - SCORE_PREFIX - SCORE_INSET;
   return meter.beatAt(
     Math.max(
       firstMeasure,
       Math.min(
         last,
-        firstMeasure + (x + offset - SCORE_PREFIX - SCORE_INSET) / width,
+        spacing
+          ? spacing.inverse(spacing.at(firstMeasure) + distance)
+          : firstMeasure + distance / width,
       ),
     ),
   );
@@ -281,6 +350,7 @@ export function scoreTimeAtX(
     measureWidth: number;
     meter: MeterMap;
     offset?: number;
+    spacing?: Spacing;
   },
   clock: ReturnType<typeof createBeatClock>,
   leadInBeats: number,
@@ -293,6 +363,7 @@ export function scoreTimeAtX(
     axis.measureWidth,
     axis.meter,
     axis.offset,
+    axis.spacing,
   );
   return Math.max(0, Math.min(duration, clock.time(beat + leadInBeats)));
 }

@@ -1,5 +1,6 @@
 import {
   memo,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -25,6 +26,7 @@ import {
   SCORE_INSET,
   SCORE_MARGIN,
   SCORE_PREFIX,
+  scoreSpacing,
   scoreTimeAtX,
   scoreViewport,
   type ScoreNote,
@@ -45,13 +47,7 @@ interface SheetTimelineProps {
   octaves?: number;
 }
 
-interface ScoreViewport {
-  first: number;
-  last: number;
-  viewWidth: number;
-  measureWidth: number;
-  offset: number;
-}
+type ScoreViewport = ReturnType<typeof scoreViewport>;
 
 type StaffHand = "left" | "right";
 interface DrawNote {
@@ -66,6 +62,63 @@ interface DrawNote {
   finger?: Finger;
   label: string;
   labelY: number;
+  accidentalX: number;
+  beamY?: number;
+  beamTo?: number;
+  chord: boolean;
+  staffTop: number;
+}
+
+/** Beam adjacent equal subdivisions within a beat, keeping rests and chords separate. */
+function beamRuns(
+  notes: DrawNote[],
+  meter: ReturnType<typeof buildScore>["meter"],
+) {
+  for (const hand of ["right", "left"] as const) {
+    let run: DrawNote[] = [];
+    const flush = () => {
+      if (run.length >= 2) {
+        const up =
+          run.reduce((sum, n) => sum + n.y, 0) / run.length >=
+          (hand === "right" ? 84 : 192);
+        const ys = run.map((n) => n.y);
+        const beamY = up ? Math.min(...ys) - 30 : Math.max(...ys) + 30;
+        for (const [i, n] of run.entries()) {
+          n.up = up;
+          n.stemX = n.x + (up ? 5.5 : -5.5);
+          n.beamY = beamY;
+          n.beamTo = run[i + 1] ? run[i + 1].x + (up ? 5.5 : -5.5) : undefined;
+        }
+      }
+      run = [];
+    };
+    for (const n of notes) {
+      if (n.hand !== hand) continue;
+      const item = n.score;
+      if (n.chord || !item.rhythm.flags) {
+        flush();
+        continue;
+      }
+      const prev = run.at(-1)?.score;
+      const bar = meter.measureAt(item.measure);
+      const group =
+        bar.beatUnit *
+        (bar.denominator === 8 && bar.numerator >= 6 && bar.numerator % 3 === 0
+          ? 3
+          : 1);
+      if (
+        prev &&
+        (prev.measure !== item.measure ||
+          prev.rhythm.flags !== item.rhythm.flags ||
+          Math.floor((prev.offset + 1e-6) / group) !==
+            Math.floor((item.offset + 1e-6) / group) ||
+          Math.abs(item.offset - prev.offset - prev.duration) > 0.01)
+      )
+        flush();
+      run.push(n);
+    }
+    flush();
+  }
 }
 
 const NoteGlyph = memo(function NoteGlyph({
@@ -95,12 +148,12 @@ const NoteGlyph = memo(function NoteGlyph({
     labelY,
   } = item;
   const { note, rhythm } = score;
-  const top = hand === "right" ? 64 : 172;
+  const top = item.staffTop;
   const bottom = top + 40;
   const ledger: number[] = [];
   for (let line = top - 10; line >= y; line -= 10) ledger.push(line);
   for (let line = bottom + 10; line <= y; line += 10) ledger.push(line);
-  const stemEnd = y + (up ? -30 : 30);
+  const stemEnd = item.beamY ?? y + (up ? -30 : 30);
   const direction = up ? 1 : -1;
   return (
     <g
@@ -129,7 +182,7 @@ const NoteGlyph = memo(function NoteGlyph({
       {accidental && (
         <text
           className="sheet-accidental"
-          x={x - 17}
+          x={item.accidentalX}
           y={y}
           textAnchor="middle"
           fontSize={40}
@@ -157,16 +210,32 @@ const NoteGlyph = memo(function NoteGlyph({
           strokeWidth={1.4}
         />
       )}
-      {Array.from({ length: rhythm.flags }, (_, flag) => {
-        const start = stemEnd + direction * flag * 6;
-        return (
-          <path
-            key={flag}
-            d={`M ${stemX} ${start} q ${direction * 13} ${direction * 6} ${direction * 7} ${direction * 18} q ${direction * 1} ${direction * -7} ${direction * -7} ${direction * -10}`}
-            fill="currentColor"
+      {Array.from(
+        { length: item.beamY === undefined ? rhythm.flags : 0 },
+        (_, flag) => {
+          const start = stemEnd + direction * flag * 6;
+          return (
+            <path
+              key={flag}
+              d={`M ${stemX} ${start} q ${direction * 13} ${direction * 6} ${direction * 7} ${direction * 18} q ${direction * 1} ${direction * -7} ${direction * -7} ${direction * -10}`}
+              fill="currentColor"
+            />
+          );
+        },
+      )}
+      {item.beamTo !== undefined &&
+        Array.from({ length: rhythm.flags }, (_, level) => (
+          <line
+            key={level}
+            className="sheet-beam"
+            x1={stemX}
+            x2={item.beamTo}
+            y1={stemEnd + direction * level * 6}
+            y2={stemEnd + direction * level * 6}
+            stroke="currentColor"
+            strokeWidth={4}
           />
-        );
-      })}
+        ))}
       {rhythm.dotted && (
         <circle
           cx={x + 12}
@@ -181,11 +250,21 @@ const NoteGlyph = memo(function NoteGlyph({
       {label && (
         <text
           className="sheet-note-label"
-          x={labelX}
+          x={labelX - (finger ? 7 : 0)}
           y={labelY}
           textAnchor="middle"
         >
           {label}
+        </text>
+      )}
+      {label && finger && (
+        <text
+          className="sheet-finger"
+          x={labelX + 15}
+          y={labelY}
+          textAnchor="middle"
+        >
+          {finger}
         </text>
       )}
     </g>
@@ -302,33 +381,60 @@ export function SheetTimeline({
   const bounds = useMemo(() => {
     const hands = new Map(song.tracks.map((track) => [track.id, track.hand]));
     let minimum = 0;
-    // The third bass-chord label has baseline 270; retain its descenders too.
-    let maximum = 276;
+    // Reserve lanes for labels beyond ledger lines, even where the hands cross.
+    let rightLabel = 134,
+      leftLabel = 242,
+      bassTop = 172;
     for (const note of song.notes) {
       const hand = hands.get(note.track);
       if (hand !== "left" && hand !== "right") continue;
       const y = pitchPosition(note.pitch, hand).y;
       minimum = Math.min(minimum, y - 40);
-      maximum = Math.max(maximum, y + 42);
+      if (hand === "right") rightLabel = Math.max(rightLabel, y + 20);
+      else {
+        bassTop = Math.min(bassTop, y);
+        leftLabel = Math.max(leftLabel, y + 20);
+      }
     }
-    return { minimum, height: maximum - minimum };
+    const shift =
+      10 *
+      Math.ceil(Math.max(0, rightLabel + 2 * LABEL_ROW + 10 - bassTop) / 10);
+    return {
+      minimum,
+      shift,
+      rightLabel,
+      leftLabel: leftLabel + shift,
+      height: leftLabel + shift + 2 * LABEL_ROW + 6 - minimum,
+    };
   }, [song]);
-  const following = scoreViewport(
-    beat,
+  const count = Math.max(1, Math.min(6, Math.floor(size.width / 280)));
+  const width = (size.width * bounds.height) / size.height;
+  const base = scoreViewport(
+    0,
     score.measureCount,
     score.meter,
-    Math.max(1, Math.min(6, Math.floor(size.width / 280))),
-    // Match the real SVG aspect ratio so the score fills its width without
-    // stretching the notes or leaving empty margins beside the staffs.
-    (size.width * bounds.height) / size.height,
+    count,
+    width,
+  ).measureWidth;
+  const spacing = useMemo(
+    () => scoreSpacing(score, song, base),
+    [score, song, base],
   );
-  const viewport: ScoreViewport = frozen || following;
-  const { viewWidth, measureWidth } = viewport;
-  const noteX = (measure: number, offset: number) =>
-    SCORE_PREFIX +
-    (measure - viewport.first) * measureWidth +
-    SCORE_INSET +
-    (offset / score.meter.measureAt(measure).length) * measureWidth;
+  const viewport =
+    frozen ??
+    scoreViewport(beat, score.measureCount, score.meter, count, width, spacing);
+  const { viewWidth, first, last } = viewport;
+  const axis = viewport.spacing ?? spacing;
+  const barX = useCallback(
+    (coordinate: number) => SCORE_PREFIX + axis.at(coordinate) - axis.at(first),
+    [axis, first],
+  );
+  const noteX = useCallback(
+    (measure: number, offset: number) =>
+      barX(measure + offset / score.meter.measureAt(measure).length) +
+      SCORE_INSET,
+    [barX, score],
+  );
   const layout = useMemo(() => {
     const hands = new Map(song.tracks.map((track) => [track.id, track.hand]));
     const drawn: DrawNote[] = [];
@@ -340,17 +446,19 @@ export function SheetTimeline({
       key: string;
     }[] = [];
     let condensed = false;
-    for (let measure = viewport.first; measure < viewport.last; measure++) {
+    // Reserve a fair share only when the actual viewport exceeds the SVG budget.
+    let total = 0;
+    for (let m = first; m < last; m++)
+      total += Math.min(80, score.measures.get(m)?.length ?? 0);
+
+    for (let measure = first; measure < last; measure++) {
       const barLength = score.meter.measureAt(measure).length;
       const bar = (score.measures.get(measure) || []).filter((item) => {
         const hand = hands.get(item.note.track);
         return hand === "left" || hand === "right";
       });
       // Bound even a malicious/dense MIDI with thousands of notes on one beat.
-      const limit = Math.min(
-        80,
-        Math.floor(240 / (viewport.last - viewport.first)),
-      );
+      const limit = total <= 240 ? 80 : Math.floor(240 / (last - first));
       condensed ||= bar.length > limit;
       const visible =
         bar.length <= limit
@@ -360,6 +468,7 @@ export function SheetTimeline({
               (_, i) => bar[Math.floor((i * bar.length) / limit)],
             );
       const accidentalState = new Map<string, boolean>();
+      const columns = new Map<string, number[]>();
       const chordRows = new Map<string, number>();
       const chords = new Map<
         string,
@@ -378,7 +487,8 @@ export function SheetTimeline({
         const pitch = pitchPosition(item.note.pitch, hand);
         const accidentalKey = `${hand}:${pitch.step}`;
         const oldSharp = accidentalState.get(accidentalKey) || false;
-        const accidental = pitch.sharp ? "♯" : oldSharp ? "♮" : "";
+        const accidental =
+          pitch.sharp === oldSharp ? "" : pitch.sharp ? "♯" : "♮";
         accidentalState.set(accidentalKey, pitch.sharp);
         const chordKey = `${hand}:${item.offset.toFixed(4)}`;
         const chord = chords.get(chordKey)!;
@@ -394,7 +504,21 @@ export function SheetTimeline({
         // Notes arrive low to high; stack labels high to low like the staff.
         const row = chord.count - 1 - index;
         const finger = suggestedFinger(item.note, hand);
+        const occupied = columns.get(chordKey) ?? [];
+        let column = 0;
+        if (accidental) {
+          while (
+            occupied[column] !== undefined &&
+            Math.abs(occupied[column] - pitch.y) < 30
+          )
+            column++;
+          occupied[column] = pitch.y;
+          columns.set(chordKey, occupied);
+        }
         drawn.push({
+          staffTop: hand === "right" ? 64 : 172 + bounds.shift,
+          chord: chord.count > 1,
+          accidentalX: x - 17 - column * 13 - (chord.count > 1 && !up ? 11 : 0),
           score: item,
           hand,
           x: x + (displaced ? (up ? 11 : -11) : 0),
@@ -404,11 +528,10 @@ export function SheetTimeline({
           up,
           accidental,
           finger,
-          label:
-            row < 3
-              ? `${noteName(item.note.pitch)}${finger ? ` · ${finger}` : ""}`
-              : "",
-          labelY: (hand === "right" ? 134 : 242) + row * LABEL_ROW,
+          label: row < 3 ? noteName(item.note.pitch) : "",
+          labelY:
+            (hand === "right" ? bounds.rightLabel : bounds.leftLabel) +
+            row * LABEL_ROW,
         });
       }
       // Lessons retain printed values, including rests and articulation.
@@ -433,10 +556,9 @@ export function SheetTimeline({
             rests.push({
               x:
                 beats === barLength
-                  ? SCORE_PREFIX +
-                    (measure - viewport.first + 0.5) * measureWidth
+                  ? barX(measure + 0.5)
                   : noteX(measure, start),
-              y: hand === "right" ? 84 : 192,
+              y: hand === "right" ? 84 : 192 + bounds.shift,
               beats,
               wholeBar: beats === barLength,
               key: `${measure}-${hand}-${start}`,
@@ -445,13 +567,20 @@ export function SheetTimeline({
         }
       }
     }
+    beamRuns(drawn, score.meter);
+    for (const n of drawn)
+      if (n.hand === "left") {
+        n.y += bounds.shift;
+        if (n.beamY !== undefined) n.beamY += bounds.shift;
+      }
     return {
       notes: drawn,
       rests,
       condensed,
     };
-  }, [score, viewport.first, viewport.last, measureWidth, song]);
+  }, [score, first, last, noteX, barX, song, bounds]);
 
+  const { shift } = bounds;
   const beatInMeasure = Math.max(0, beat - currentBar.start);
   const marker = Math.max(
     SCORE_PREFIX,
@@ -615,22 +744,32 @@ export function SheetTimeline({
           </clipPath>
         </defs>
         <g className="sheet-staff-line" fill="none">
-          {[64, 74, 84, 94, 104, 172, 182, 192, 202, 212].map((y) => (
+          {[
+            64,
+            74,
+            84,
+            94,
+            104,
+            ...[172, 182, 192, 202, 212].map((y) => y + shift),
+          ].map((y) => (
             <line key={y} x1={30} x2={viewWidth - SCORE_MARGIN} y1={y} y2={y} />
           ))}
-          <path d="M 27 64 Q 17 74 23 108 Q 27 132 18 138 Q 27 144 23 168 Q 17 202 27 212" />
+          <path
+            transform={`translate(0 64) scale(1 ${1 + shift / 148}) translate(0 -64)`}
+            d="M 27 64 Q 17 74 23 108 Q 27 132 18 138 Q 27 144 23 168 Q 17 202 27 212"
+          />
         </g>
         <text className="sheet-clef" x={36} y={94} fontSize={40}>
           {"\uE050"}
         </text>
-        <text className="sheet-clef" x={36} y={182} fontSize={40}>
+        <text className="sheet-clef" x={36} y={182 + shift} fontSize={40}>
           {"\uE062"}
         </text>
         {octaves !== 0 && (
           // The book writes the student part as usual and asks for it higher
           // or lower.
           <g className="sheet-octave" aria-hidden="true">
-            {[56, 230].map((y) => (
+            {[56, 230 + shift].map((y) => (
               <text key={y} x={30} y={y}>
                 {`${Math.abs(octaves) > 1 ? "15m" : "8v"}${octaves > 0 ? "a" : "b"}`}
               </text>
@@ -638,7 +777,7 @@ export function SheetTimeline({
           </g>
         )}
         <g className="sheet-time-signature" textAnchor="middle" fontSize={40}>
-          {[74, 182].map((top) => (
+          {[74, 182 + shift].map((top) => (
             <g key={top}>
               <text x={74} y={top}>
                 {timeSignatureDigits(currentBar.numerator)}
@@ -655,8 +794,7 @@ export function SheetTimeline({
             transform={`translate(${-viewport.offset} 0)`}
           >
             {bars.map((measure) => {
-              const left =
-                SCORE_PREFIX + (measure - viewport.first) * measureWidth;
+              const left = barX(measure);
               const bar = score.meter.measureAt(measure);
               return (
                 <g key={measure}>
@@ -669,10 +807,10 @@ export function SheetTimeline({
                   </text>
                   <line
                     className="sheet-bar-line"
-                    x1={left + measureWidth}
-                    x2={left + measureWidth}
+                    x1={barX(measure + 1)}
+                    x2={barX(measure + 1)}
                     y1={64}
-                    y2={212}
+                    y2={212 + shift}
                   />
                   {Array.from(
                     {
@@ -736,7 +874,7 @@ export function SheetTimeline({
             x1={marker}
             x2={marker}
             y1={43}
-            y2={222}
+            y2={222 + shift}
           />
           <path
             className="sheet-playhead-tip"

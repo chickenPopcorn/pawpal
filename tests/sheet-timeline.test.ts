@@ -87,6 +87,7 @@ function noteLayout(markup: string, id: string) {
     headY: Number(head.match(/\bcy="([^"]+)"/)![1]),
     labelY: Number(label[1]),
     label: label[2],
+    finger: group.match(/class="sheet-finger"[^>]*>([1-5])</)?.[1],
   };
 }
 
@@ -301,7 +302,10 @@ describe("sheet timeline SVG progress", () => {
       expect(rest).not.toContain("<circle");
     }
     const first = piece.notes.find((note) => note.track === 1)!;
-    expect(noteLayout(markup, first.id).label).toBe("D4 · 2");
+    expect(noteLayout(markup, first.id)).toMatchObject({
+      label: "D4",
+      finger: "2",
+    });
   });
 
   it("puts Dancing Raindrops' G3 label above E3 without changing their notes or fingers", () => {
@@ -330,8 +334,8 @@ describe("sheet timeline SVG progress", () => {
     const upper = noteLayout(markup, g.id);
     expect(lower.headY).toBeGreaterThan(upper.headY);
     expect(lower.labelY).toBeGreaterThan(upper.labelY);
-    expect(lower.label).toBe("E3 · 3");
-    expect(upper.label).toBe("G3 · 1");
+    expect(lower).toMatchObject({ label: "E3", finger: "3" });
+    expect(upper).toMatchObject({ label: "G3", finger: "1" });
   });
 
   it.each([
@@ -358,6 +362,45 @@ describe("sheet timeline SVG progress", () => {
       );
     },
   );
+
+  it("beams equal sixteenths by beat and breaks the beam at a rest", () => {
+    const notes = [0, 1, 2, 3, 4, 5, 7].map((i) => ({
+      ...note(String(i), 60 + i, i / 8),
+      notatedBeats: 0.25,
+    }));
+    const markup = render(song(notes));
+    expect(markup.match(/class="sheet-beam"/g)).toHaveLength(8);
+    expect(markup.match(/class="sheet-note-label"/g)).toHaveLength(7);
+  });
+
+  it("keeps labels away from ledger lines and separates stacked sharps", () => {
+    const markup = render(
+      song([
+        note("low", 48),
+        note("bass", 31, 0.5, 1),
+        note("a", 61, 1),
+        note("b", 63, 1),
+      ]),
+    );
+    for (const id of ["low", "bass"]) {
+      const n = noteLayout(markup, id);
+      expect(n.labelY - n.headY).toBeGreaterThanOrEqual(20);
+    }
+    const signs = Array.from(
+      markup.matchAll(/class="sheet-accidental" x="([^"]+)"/g),
+      (m) => Number(m[1]),
+    );
+    expect(Math.abs(signs[1] - signs[0])).toBeGreaterThanOrEqual(13);
+  });
+
+  it("keeps all 44 notes of a busy bar alongside quieter measures", () => {
+    const notes = Array.from({ length: 44 }, (_, i) =>
+      note(String(i), 60 + (i % 3), Math.floor(i / 3) / 8),
+    );
+    const markup = render(song([...notes, note("later", 60, 12)]));
+    for (const n of notes) expect(renderedNotes(markup).has(n.id)).toBe(true);
+    expect(markup).not.toContain("condensed preview");
+  });
 
   it("keeps a 50,000-note dense import to at most 240 rendered note groups", () => {
     const notes = Array.from({ length: 50_000 }, (_, index) =>

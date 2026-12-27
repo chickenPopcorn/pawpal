@@ -2334,3 +2334,10 @@ footer a {
   color: var(--accent-text);
   overflow-wrap: anywhere;
 }
+.sheet-finger {
+  fill: currentColor;
+  stroke: none;
+  font:
+    700 12px system-ui,
+    sans-serif;
+}
