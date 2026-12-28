@@ -136,6 +136,8 @@ restart, playback, speed, time and full-screen controls share the row above the
 score.
 On a phone, **Resume practice** above the calendar starts the current song. Expand the keyboard help near the top to find computer shortcuts.
 Play brings the score and piano into view. The starting hand guide stays just above them.
+**Appearance** starts on System and follows your device. Choose Light or Dark to override it on this browser. You can change it on the sign-in screen, in the header, or in full screen without restarting practice.
+
 In full screen, use More on smaller screens to change the mode, hands, speed or song.
 Full screen expands the score and waterfall and starts the selected practice
 mode. Enter opens full screen and starts playback; it also resumes a paused
@@ -153,7 +155,7 @@ no guessed finger numbers.
 1. Choose a piece from George Bear’s Classes; use **Songs or pages** to search titles, composers, workbook pages or activities. Clear returns to the full library.
 2. Click **Connect your piano** in the header to grant MIDI permission the first time; it changes to **Piano connected**. See [MIDI and USB pianos](midi.md) for reconnecting and choosing an input.
 3. Choose **Listen**, **Wait for me**, or **Rhythm**, enable one or both hands, and press Play. Listen plays your part for you and works without a piano. In Wait for me and Rhythm the app never plays your part: you do. Computer shortcuts and clickable on-screen keys also provide practice input. Turn on **Duet** beside the hands to hear the book's teacher part play along, in every mode (see [Duet](#duet)). In Listen and Rhythm, the **Metronome** button beside the loop button clicks every beat after a count-in (see [Metronome](#metronome)).
-4. Slow down (20–140%, in 20% steps), seek or restart, and set passage boundaries in song seconds using A/B or the numeric fields. Looping is on by default and repeats the full song or selected passage. Turn it off with the loop button; that choice and the passage bounds are remembered for each song.
+4. Use **−** and **+** to change speed in 5% steps or select a percentage directly (20–140%). Seek or restart, and set passage boundaries in song seconds using A/B or the numeric fields. Looping is on by default and repeats the full song or selected passage. Turn it off with the loop button; that choice and the passage bounds are remembered for each song.
 
 ## Modes
 

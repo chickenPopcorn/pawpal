@@ -3,8 +3,29 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#7354cf" />
-    <link rel="icon" type="image/svg+xml" href="/bearpaws.svg?v=3" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#eef0f8" />
+    <script id="appearance-init">
+      // Apply the device preference before the reload snapshot is visible.
+      (function () {
+        var root = document.documentElement;
+        var choice;
+        try {
+          choice = localStorage.getItem("pawpal:appearance");
+        } catch {}
+        if (choice !== "light" && choice !== "dark") choice = "system";
+        var dark =
+          choice === "dark" ||
+          (choice === "system" &&
+            matchMedia("(prefers-color-scheme: dark)").matches);
+        root.dataset.appearance = choice;
+        root.dataset.theme = dark ? "dark" : "light";
+        if (dark)
+          document.querySelector('meta[name="theme-color"]').content =
+            "#090c16";
+      })();
+    </script>
+    <link rel="icon" type="image/svg+xml" href="/studio.svg" />
     <link
       rel="preload"
       href="/fonts/libre-baskerville.ttf"

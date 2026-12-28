@@ -2,8 +2,8 @@ import type { Note } from "./song";
 export type Mode = "listen" | "wait" | "rhythm";
 // Keep inclusive timing windows stable after converting song time to wall time.
 export const TIMING_EPSILON = 1e-6;
-/** Speed slider range and step, in percent of the written tempo. */
-export const SPEED_PERCENT = { min: 20, max: 140, step: 20 };
+/** Playback speed range and step, in percent of the written tempo. */
+export const SPEED_PERCENT = { min: 20, max: 140, step: 5 };
 export interface Group {
   start: number;
   notes: Note[];

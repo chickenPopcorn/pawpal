@@ -11,6 +11,28 @@ import {
   type WorkbookPage,
 } from "./workbook";
 
+const bookPaths = {
+  "recital-3": "M3 5h18v14H3z M8 5v8m4-8v8m4-8v8",
+  "lesson-3": "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14",
+  nutcracker: "M12 2 6 10h3l-5 7h16l-5-7h3L12 2Zm0 15v5",
+  movies: "M3 4h18v16H3zM7 4v16m10-16v16M3 9h4m10 0h4M3 15h4m10 0h4",
+  classical:
+    "M9 17V6l12-3v12M9 10l12-3M9 17a3 2.6 0 1 1-6 0 3 2.6 0 1 1 6 0Zm12-2a3 2.6 0 1 1-6 0 3 2.6 0 1 1 6 0Z",
+  workbook: "m3 21 1-5L17 3l4 4L8 20Zm11-15 4 4M4 16l4 4",
+};
+
+function BookIcon({ book }: { book: SongBook | "workbook" }) {
+  return (
+    <svg
+      className="library-section-icon"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path d={bookPaths[book]} />
+    </svg>
+  );
+}
+
 const searchText = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const songMatches = (song: Song, term: string) =>
@@ -107,9 +129,7 @@ export const SongLibrary = memo(function SongLibrary({
           <svg viewBox="0 0 12 12" aria-hidden="true">
             <path d="m4.5 2.5 3.5 3.5-3.5 3.5" />
           </svg>
-          <span className="library-section-icon" aria-hidden="true">
-            {group.icon}
-          </span>
+          <BookIcon book={group.id} />
           <span className="library-section-title">
             <small>{group.series}</small>
             {group.title}
@@ -202,9 +222,7 @@ export const SongLibrary = memo(function SongLibrary({
             <svg viewBox="0 0 12 12" aria-hidden="true">
               <path d="m4.5 2.5 3.5 3.5-3.5 3.5" />
             </svg>
-            <span className="library-section-icon" aria-hidden="true">
-              🖍️
-            </span>
+            <BookIcon book="workbook" />
             <span className="library-section-title">
               <small>{WORKBOOK_SERIES}</small>
               {WORKBOOK_TITLE}

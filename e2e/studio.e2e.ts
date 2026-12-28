@@ -93,7 +93,7 @@ test("the studio opens with the account's settings", async ({
   await expect(songTitle(page)).toHaveText(/Five O'Clock/);
   await expect(mode(page, "Rhythm")).toHaveAttribute("aria-pressed", "true");
   await expect(
-    page.getByRole("slider", { name: "Playback speed" }),
+    page.getByRole("combobox", { name: "Playback speed" }),
   ).toHaveValue("60");
   await expect(page.getByText("Georgie’s practice")).toBeVisible();
 });

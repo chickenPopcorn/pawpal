@@ -145,7 +145,7 @@ export function settings(): Settings {
     mode: ["listen", "wait", "rhythm"].includes(s.mode)
       ? s.mode
       : defaults.mode,
-    // Older saves used 5% steps; snap them onto the slider's steps.
+    // Clamp stored percentages to the choices on the speed control.
     speed: Number.isFinite(s.speed)
       ? (Math.round(
           Math.max(

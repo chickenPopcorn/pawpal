@@ -25,36 +25,40 @@ async function contrast(element: Locator, pseudo: string | null = null) {
     };
   }, pseudo);
 }
-test("calendar, search hint and off parts stay readable", async ({ page }) => {
-  await page.goto("/");
-  const search = page.getByRole("searchbox");
-  await expect(search).toBeVisible();
-  const hint = await contrast(search, "::placeholder");
-  expect(hint.opacity).toBe("1");
-  expect(hint.ratio).toBeGreaterThanOrEqual(4.5);
-  await page.getByRole("button", { name: "Next month" }).click();
-  // A February starting on Monday can have no adjacent days.
-  if (!(await page.locator(".outside-month").count()))
+for (const colorScheme of ["dark", "light"] as const)
+  test(`calendar, search hint and off parts stay readable in ${colorScheme} mode`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto("/");
+    const search = page.getByRole("searchbox");
+    await expect(search).toBeVisible();
+    const hint = await contrast(search, "::placeholder");
+    expect(hint.opacity).toBe("1");
+    expect(hint.ratio).toBeGreaterThanOrEqual(4.5);
     await page.getByRole("button", { name: "Next month" }).click();
-  for (const sel of [
-    ".practice-day.future:not(.outside-month)",
-    ".practice-day.outside-month",
-  ]) {
-    const sample = await contrast(page.locator(sel).first());
-    expect(sample.opacity).toBe("1");
-    expect(sample.ratio).toBeGreaterThanOrEqual(4.5);
-  }
-  for (const part of ["Left", "Right", "Duet"]) {
-    const button = page.locator(".hands").getByRole("button", { name: part });
-    if (part !== "Duet") await button.click();
-    await expect(button).toBeEnabled();
-    await expect(button).toHaveAttribute("aria-pressed", "false");
-    await page.mouse.move(0, 0);
-    await expect(button).toHaveCSS("text-decoration-line", "none");
-    const off = await contrast(button);
-    expect(off.opacity).toBe("1");
-    expect(off.ratio).toBeGreaterThanOrEqual(4.5);
-    await button.click();
-    await expect(button).toHaveAttribute("aria-pressed", "true");
-  }
-});
+    // A February starting on Monday can have no adjacent days.
+    if (!(await page.locator(".outside-month").count()))
+      await page.getByRole("button", { name: "Next month" }).click();
+    for (const sel of [
+      ".practice-day.future:not(.outside-month)",
+      ".practice-day.outside-month",
+    ]) {
+      const sample = await contrast(page.locator(sel).first());
+      expect(sample.opacity).toBe("1");
+      expect(sample.ratio).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const part of ["Left", "Right", "Duet"]) {
+      const button = page.locator(".hands").getByRole("button", { name: part });
+      if (part !== "Duet") await button.click();
+      await expect(button).toBeEnabled();
+      await expect(button).toHaveAttribute("aria-pressed", "false");
+      await page.mouse.move(0, 0);
+      await expect(button).toHaveCSS("text-decoration-line", "none");
+      const off = await contrast(button);
+      expect(off.opacity).toBe("1");
+      expect(off.ratio).toBeGreaterThanOrEqual(4.5);
+      await button.click();
+      await expect(button).toHaveAttribute("aria-pressed", "true");
+    }
+  });

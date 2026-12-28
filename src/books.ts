@@ -11,42 +11,36 @@ export const books = [
     collection: "classes",
     series: "Music for Little Mozarts",
     title: "Music Recital Book 3",
-    icon: "🎹",
   },
   {
     id: "lesson-3",
     collection: "classes",
     series: "Music for Little Mozarts",
     title: "Music Lesson Book 3",
-    icon: "📖",
   },
   {
     id: "nutcracker",
     collection: "classes",
     series: "Music for Little Mozarts",
     title: "Little Mozarts Perform The Nutcracker",
-    icon: "🎄",
   },
   {
     id: "movies",
     collection: "movies",
     series: "Piano Solos",
     title: "Movie Themes",
-    icon: "🎬",
   },
   {
     id: "classical",
     collection: "classical",
     series: "Piano Solos",
     title: "Classical",
-    icon: "🎼",
   },
 ] as const satisfies readonly {
   id: SongBook;
   collection: LibraryCollection;
   series: string;
   title: string;
-  icon: string;
 }[];
 export type Book = (typeof books)[number];
 

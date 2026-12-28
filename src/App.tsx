@@ -12,7 +12,9 @@ import { draw, pianoKeyAt } from "./render";
 import { watchCanvasRedraws } from "./canvasRedraw";
 import { saveReloadSnapshot } from "./reloadSnapshot";
 import { noteName, type Hand, type Song } from "./song";
-import { SPEED_PERCENT, type Feedback, type Mode } from "./engine";
+import type { Feedback, Mode } from "./engine";
+import { Appearance } from "./Appearance";
+import { PlaybackSpeed } from "./PlaybackSpeed";
 import { FingerGuide } from "./FingerGuide";
 import { SongLibrary } from "./SongLibrary";
 import { PianoSoundControls } from "./PianoSoundControls";
@@ -226,6 +228,8 @@ function useActiveIndicator(
   }, [group, active]);
   return indicator;
 }
+const setSpeed = (speed: number) => studio.speed(speed);
+
 const PracticeControls = memo(function PracticeControls({
   mode,
   left,
@@ -812,17 +816,18 @@ export function App({
         <a className="brand" href="./" aria-label="Paw Pal home">
           <img
             className="brand-mark"
-            src={`${import.meta.env.BASE_URL}bearpaws.svg?v=3`}
+            src={`${import.meta.env.BASE_URL}studio.svg`}
             alt=""
             width="40"
             height="40"
           />
           <span className="brand-name" aria-hidden="true">
-            <span className="brand-initial">P</span>aw{" "}
-            <span className="brand-initial">P</span>al
+            Paw Pal
           </span>
         </a>
-        <span className="eyebrow">A little practice. Every day.</span>
+        <span className="eyebrow">
+          {page ? "Music workbook" : "Practice studio"}
+        </span>
         <div className="device-group">
           {/* Several inputs (a piano plus a controller or virtual port) need a choice. */}
           {studio.midi.devices.length > 1 && (
@@ -884,13 +889,16 @@ export function App({
             </select>
           </label>
         )}
-        <button
-          className="account"
-          title={email ? `Signed in as ${email}` : undefined}
-          onClick={onSignOut}
-        >
-          Sign out
-        </button>
+        <div className="account-actions">
+          {!expanded && <Appearance />}
+          <button
+            className="account"
+            title={email ? `Signed in as ${email}` : undefined}
+            onClick={onSignOut}
+          >
+            Sign out
+          </button>
+        </div>
       </header>
       <p className="sr-only" role="status">
         {studio.midi.message}
@@ -985,7 +993,7 @@ export function App({
             <>
               <div className="song-head">
                 <div>
-                  <div className="kicker">Practice studio</div>
+                  <div className="kicker">{book.title}</div>
                   <h1>
                     <SongTitle title={studio.song.title} />
                   </h1>
@@ -1014,7 +1022,6 @@ export function App({
                   </p>
                 </div>
                 <div className="song-tools">
-                  <span className="chip">{book.title}</span>
                   <StoryButton song={studio.song} />
                   {studio.song.library?.midi && (
                     <button
@@ -1075,6 +1082,7 @@ export function App({
                         {optionsOpen ? "Less" : "More"}
                       </button>
                     )}
+                    {expanded && <Appearance />}
                     <PracticeControls
                       mode={s.mode}
                       left={s.left}
@@ -1093,7 +1101,19 @@ export function App({
                         title="Restart passage"
                         onClick={() => studio.seek(0)}
                       >
-                        ↺
+                        <svg
+                          width="18"
+                          height="18"
+                          viewBox="0 0 24 24"
+                          aria-hidden="true"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M3 4v6h6M3.5 10a9 9 0 1 1 1.8 8" />
+                        </svg>
                       </button>
                       <button
                         className="primary play"
@@ -1112,7 +1132,19 @@ export function App({
                         aria-pressed={studio.loopEnabled}
                         onClick={() => studio.loop(!studio.loopEnabled)}
                       >
-                        ⇄
+                        <svg
+                          width="18"
+                          height="18"
+                          viewBox="0 0 24 24"
+                          aria-hidden="true"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="m15 2 4 4-4 4M19 6H7a4 4 0 0 0-4 4v2m6 10-4-4 4-4m-4 4h12a4 4 0 0 0 4-4v-2" />
+                        </svg>
                       </button>
                       <button
                         className="square metronome"
@@ -1148,22 +1180,7 @@ export function App({
                         role="group"
                         aria-label="Speed and position"
                       >
-                        <label className="speed">
-                          <span className="speed-label">Speed</span>
-                          <input
-                            aria-label="Playback speed"
-                            title="Playback speed"
-                            type="range"
-                            min={SPEED_PERCENT.min}
-                            max={SPEED_PERCENT.max}
-                            step={SPEED_PERCENT.step}
-                            value={s.speed * 100}
-                            onChange={(e) =>
-                              studio.speed(Number(e.target.value) / 100)
-                            }
-                          />
-                          <output>{Math.round(s.speed * 100)}%</output>
-                        </label>
+                        <PlaybackSpeed speed={s.speed} onChange={setSpeed} />
                         <span className="time">
                           {stamp(studio.position)} /{" "}
                           {stamp(studio.song.duration)}
