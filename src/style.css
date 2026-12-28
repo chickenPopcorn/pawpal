@@ -3374,6 +3374,19 @@ footer a {
   .app .work-main:not(.piano-expanded) .playback-cluster {
     justify-content: space-between;
     flex: 1 1 100%;
+    flex-wrap: nowrap;
+  }
+  /* Wider system fonts can wrap the fullscreen label inside its button. */
+  .app .work-main:not(.piano-expanded) .playback-status {
+    flex-shrink: 0;
+  }
+  .app .work-main:not(.piano-expanded) .fullscreen-toggle {
+    white-space: normal;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+  .app .work-main:not(.piano-expanded) .fullscreen-toggle svg {
+    flex-shrink: 0;
   }
 
   .app .work-main:not(.piano-expanded) .roll-actions:has(.watch-hands) > span {
