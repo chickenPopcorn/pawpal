@@ -54,6 +54,33 @@ test("the studio shows George Bear’s Classes from the library", async ({
   await expect(time(page)).toHaveText("0:00 / 0:25");
 });
 
+test("the song header and playback controls stay together on phones and laptops", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await book(page, "Movie Themes").click();
+  await song(page, "A Film Theme").click();
+  await expect(songTitle(page)).toHaveAccessibleName("A Film Theme");
+  await expect(page.locator(".piece-book")).toHaveText("Movie Themes");
+  await expect(
+    page.locator(".hands").getByRole("button", { name: "Duet" }),
+  ).toHaveCount(0);
+  for (const width of [320, 390, 1280, 1632]) {
+    await page.setViewportSize({ width, height: 844 });
+    const speed = await page.locator(".speed").boundingBox();
+    const full = await page.locator(".fullscreen-toggle").boundingBox();
+    expect(
+      Math.abs(speed!.y + speed!.height / 2 - (full!.y + full!.height / 2)),
+    ).toBeLessThan(3);
+    await expect(
+      page.getByRole("button", { name: "Play", exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  }
+});
+
 test("searching finds a song in another book", async ({ page }) => {
   await page.goto("/");
   await expect(book(page, "Music Lesson Book 3")).toHaveAttribute(
@@ -118,14 +145,18 @@ test("Listen plays the song and pauses", async ({ page }) => {
   await page.goto("/");
   await mode(page, "Listen").click();
 
-  await page.getByRole("button", { name: "▷ Play" }).click();
-  await expect(page.getByRole("button", { name: "Ⅱ Pause" })).toBeVisible({
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Pause", exact: true }),
+  ).toBeVisible({
     timeout: 20_000,
   });
   await expect(time(page)).not.toHaveText(/^0:00 \//, { timeout: 10_000 });
 
-  await page.getByRole("button", { name: "Ⅱ Pause" }).click();
-  await expect(page.getByRole("button", { name: "▷ Play" })).toBeVisible();
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Play", exact: true }),
+  ).toBeVisible();
   const paused = await time(page).textContent();
   await page.waitForTimeout(1500);
   await expect(time(page)).toHaveText(paused!);
@@ -146,8 +177,10 @@ test("the metronome counts in a bar before Rhythm plays", async ({
     .poll(() => supabase.settingsUploads.at(-1), { timeout: 10_000 })
     .toMatchObject({ click: true });
 
-  await page.getByRole("button", { name: "▷ Play" }).click();
-  await expect(page.getByRole("button", { name: "Ⅱ Pause" })).toBeVisible();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Pause", exact: true }),
+  ).toBeVisible();
   // At 80 BPM the count-in takes over two seconds, and the song waits.
   await page.waitForTimeout(1500);
   await expect(time(page)).toHaveText(/^0:00 \//);
@@ -163,8 +196,10 @@ test("Wait for me waits for the right key", async ({ page, supabase }) => {
     "true",
   );
 
-  await page.getByRole("button", { name: "▷ Play" }).click();
-  await expect(page.getByRole("button", { name: "Ⅱ Pause" })).toBeVisible();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Pause", exact: true }),
+  ).toBeVisible();
   // Dancing Raindrops starts on G3, the B key. A wrong key counts once the
   // count-in reaches that note, and never moves the song on.
   await expect(async () => {
@@ -180,7 +215,7 @@ test("Wait for me waits for the right key", async ({ page, supabase }) => {
   await expect(review).toContainText("That’s it. Keep going.");
 
   // Practice saves the song's progress to the account.
-  await page.getByRole("button", { name: "Ⅱ Pause" }).click();
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
   await expect
     .poll(() => supabase.progress.get("cadence-dancing-raindrops-v1"), {
       timeout: 10_000,

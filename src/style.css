@@ -49,15 +49,10 @@
   --danger: #ff9baa;
   --calendar-ring: #8876be;
   --hand-ink: white;
-  --rail: #101322;
   --rim: #ffffff21;
   --shade: #02030b85;
   --lift: 0 2px 3px #03050e55, 0 10px 26px #03050e33;
-  --selected: linear-gradient(#463d66, #413760 65%, #393058 88%, #413760);
   --selected-text: #f2ebff;
-  --raised:
-    0 2px 0 #231935, 0 3px 4px #02030b99, inset 0 1px 0 #e9daff83,
-    inset 0 -2px 0 #bcaaff4d;
   --face: linear-gradient(175deg, #bfadff, #b9a4ff 58%, #af98fa 92%);
   --lip: #645196;
   --reflection: #f6f2ff;
@@ -108,15 +103,10 @@
   --danger: #a2324d;
   --calendar-ring: #afa0d8;
   --hand-ink: #0d1321;
-  --rail: #e2e5ef;
   --rim: #fff;
   --shade: #414a6b33;
   --lift: 0 2px 3px #1e265612, 0 10px 26px #1e265610;
-  --selected: linear-gradient(#fff, #f9f8ff 70%, #edeaf9);
   --selected-text: #503699;
-  --raised:
-    0 2px 0 #a7a6bd, 0 3px 4px #27325f3d, inset 0 1px 0 #fff,
-    inset 0 -2px 0 #e5e2f5;
   --face: linear-gradient(175deg, #8061db, #7153cc 60%, #6344bd 93%);
   --lip: #47358a;
   --reflection: #e3deff;
@@ -219,18 +209,28 @@ select {
 }
 .brand {
   display: flex;
-  gap: 11px;
+  gap: 10px;
   align-items: center;
-  font-size: 23px;
-  letter-spacing: -0.045em;
-  font-weight: 720;
+  font-family: var(--score-font);
+  font-size: 24px;
+  letter-spacing: -0.02em;
+  font-weight: 700;
   color: inherit;
   text-decoration: none;
 }
+/* Keep the decorative initials in the Paw Pal wordmark. */
+.brand-initial {
+  font-family: "Cinzel Decorative", Georgia, serif;
+  font-size: 1.35em;
+  font-weight: 400;
+  line-height: 0.8;
+  letter-spacing: -0.04em;
+  color: var(--action);
+}
 .brand-mark {
   display: block;
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
 }
 .eyebrow {
@@ -304,14 +304,14 @@ button.device:hover {
   box-shadow: var(--lift);
 }
 .signin-card .brand-mark {
-  width: 48px;
-  height: 48px;
+  width: 56px;
+  height: 56px;
   margin-bottom: 4px;
 }
 .signin-card h1 {
   margin: 0;
-  font-family: inherit;
-  font-weight: 720;
+  font-family: var(--score-font);
+  font-weight: 400;
   font-size: 28px;
   letter-spacing: -1px;
 }
@@ -850,6 +850,78 @@ h1 {
   font-size: var(--text-md);
   color: var(--muted);
 }
+/* Songs share the studio heading style. Keep score typography on paper. */
+.piece-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.piece-heading h1,
+.fullscreen-song-title {
+  font-family: inherit;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.piece-heading h1 {
+  font-size: clamp(23px, 2.15vw, 30px);
+  margin: 0;
+  line-height: 1.25;
+}
+.piece-book {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--muted);
+}
+.piece-book svg {
+  width: 17px;
+  height: 17px;
+  stroke: var(--action);
+  stroke-width: 1.8;
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.piece-head p {
+  margin-top: var(--space-2);
+  line-height: 1.55;
+  text-wrap: balance;
+  max-width: 100ch;
+}
+.piece-head .song-tools {
+  margin-top: 0;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+}
+.piece-head .song-midi-download {
+  font-size: var(--text-sm);
+  padding: 7px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: var(--control);
+  color: var(--text-2);
+  font-weight: 500;
+  min-height: 38px;
+}
+.piece-head .song-midi-download:hover {
+  background: var(--hover);
+}
+@media (max-width: 1100px) {
+  .piece-head {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .piece-head .song-tools {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}
 .song-head > div {
   min-width: 0;
 }
@@ -870,16 +942,6 @@ h1 {
   flex-direction: column;
   align-items: flex-end;
   gap: 7px;
-}
-.song-midi-download {
-  color: var(--accent-text);
-  font-size: var(--text-sm);
-  padding: 7px 12px;
-  background: transparent;
-  border-color: var(--edge);
-}
-.song-midi-download:hover {
-  background: var(--hover);
 }
 /* Pressed while the CD's story plays. */
 .song-story {
@@ -995,10 +1057,8 @@ h1 {
   padding: 3px;
   border: 1px solid var(--line);
   border-radius: 11px;
-  background: var(--rail);
-  box-shadow:
-    inset 0 2px 3px var(--shade),
-    0 1px 0 var(--rim);
+  background: var(--control);
+  border-color: var(--edge);
 }
 .tabs button,
 .hands button,
@@ -1023,8 +1083,7 @@ h1 {
 .tabs button[aria-pressed="true"],
 .hands button[aria-pressed="true"],
 .transport-buttons button[aria-pressed="true"] {
-  background: var(--selected);
-  box-shadow: var(--raised);
+  background: var(--soft);
   color: var(--selected-text);
 }
 /* The mode switcher's highlight slides to the chosen mode. Until it is
@@ -1042,8 +1101,7 @@ h1 {
   bottom: 3px;
   left: 0;
   border-radius: 7px;
-  background: var(--selected);
-  box-shadow: var(--raised);
+  background: var(--soft);
   transition:
     transform 0.25s cubic-bezier(0.2, 0, 0, 1),
     width 0.25s cubic-bezier(0.2, 0, 0, 1);
@@ -1062,6 +1120,16 @@ h1 {
 }
 .transport-buttons .play {
   width: 96px;
+  gap: 6px;
+  background: var(--action);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.transport-buttons .play:enabled:hover {
+  background: color-mix(in srgb, var(--action) 90%, var(--text));
+}
+.transport-buttons .play:enabled:active {
+  background: color-mix(in srgb, var(--action) 84%, var(--text));
 }
 /* Speed and Full screen wrap together at the end of the toolbar. */
 .playback-cluster {
@@ -1114,10 +1182,7 @@ h1 {
 }
 .fullscreen-song-title {
   display: block;
-  font-family: var(--score-font);
   font-size: 22px;
-  font-weight: 400;
-  letter-spacing: -0.025em;
   line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
@@ -1165,7 +1230,6 @@ h1 {
 }
 .hands button:disabled {
   cursor: not-allowed;
-  text-decoration: line-through;
 }
 .swatch {
   flex: none;
@@ -1401,10 +1465,15 @@ h1 {
   padding: 0;
   font-size: 19px;
   line-height: 1;
-  color: var(--selected-text);
-  background: var(--selected);
+  color: var(--text-2);
+  background: transparent;
   border: 0;
-  box-shadow: var(--raised);
+}
+.speed button[aria-disabled="false"]:hover {
+  background: var(--hover);
+}
+.speed button[aria-disabled="false"]:active {
+  background: var(--soft);
 }
 .speed button[aria-disabled="true"] {
   box-shadow: none;
@@ -2457,22 +2526,22 @@ footer a {
   margin-left: auto;
   white-space: nowrap;
 }
-/* Filled like Play: the other primary action in the toolbar. */
 .fullscreen-toggle {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 40px;
   padding: 0 var(--space-3);
-  border: 0;
+  border: 1px solid var(--edge);
+  color: var(--text-2);
+  background: var(--control);
   border-radius: 10px;
   font-size: var(--text-sm);
   font-weight: 500;
   white-space: nowrap;
 }
-.fullscreen-toggle > span {
-  font-size: 16px;
-  line-height: 1;
+.fullscreen-toggle:hover {
+  background: var(--hover);
 }
 /* Keep the playback promise visible without relying on hover. */
 .work-main:not(.piano-expanded) .fullscreen-toggle {
@@ -2779,8 +2848,6 @@ footer a {
 
 /* The bottom reflection sits above the lip, which recedes on press. */
 .primary,
-.transport-buttons .play,
-.fullscreen-toggle,
 .signin-google {
   background: var(--face);
   position: relative;
@@ -2792,7 +2859,7 @@ footer a {
     0 2px 0 var(--lip),
     0 4px 4px var(--shade);
 }
-:is(.primary, .fullscreen-toggle, .signin-google)::after {
+:is(.primary, .signin-google)::after {
   content: "";
   position: absolute;
   inset: auto 5px 2px;
@@ -2807,30 +2874,15 @@ footer a {
   );
   opacity: 0.8;
 }
-:is(
-    .primary,
-    .fullscreen-toggle,
-    .signin-google,
-    .speed button[aria-disabled="false"]
-  ):enabled:hover {
+:is(.primary, .signin-google):enabled:hover {
   filter: brightness(1.05);
 }
-:is(
-    .primary,
-    .fullscreen-toggle,
-    .signin-google,
-    .speed button[aria-disabled="false"]
-  ):enabled:active {
+:is(.primary, .signin-google):enabled:active {
   box-shadow: inset 0 2px 4px var(--shade);
   transform: translateY(1px);
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(
-      .primary,
-      .fullscreen-toggle,
-      .signin-google,
-      .speed button[aria-disabled="false"]
-    ):enabled:active {
+  :is(.primary, .signin-google):enabled:active {
     transform: none;
   }
 }
@@ -2907,8 +2959,646 @@ footer a {
   fill: currentColor;
   stroke: currentColor;
 }
-@media (min-width: 1250px) and (min-height: 940px) {
-  .work-main .engraved .sheet-timeline-svg {
-    height: min(47dvh, 520px);
+
+.combined-piano {
+  position: relative;
+  background: #0d1224;
+  overflow: hidden;
+}
+.combined-piano canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.combined-piano canvas[aria-hidden="true"] {
+  pointer-events: none;
+}
+.hand-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #d8dbef;
+  pointer-events: none;
+}
+.combined-piano canvas[data-position] ~ .hand-loading {
+  display: none;
+}
+@container (max-width:615px) {
+  .hand-controls .hand-hint[role="status"] {
+    display: inline;
+  }
+}
+/* The demonstration belongs to the keyboard. Keep its controls with it
+   when the stage enters full screen or the score switches to Guide. */
+.hand-controls,
+.move-actions,
+.combined-toggle,
+.hand-details,
+.library-disclosure {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.hand-controls {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 7px 14px;
+  background: var(--panel);
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-sm);
+}
+.hand-controls.showing-hands {
+  background: #0b1021;
+  color: #fff;
+  border-color: #283048;
+}
+.hand-hint {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.showing-hands .hand-hint {
+  color: #bbc4de;
+}
+.combined-toggle {
+  padding: 0 4px;
+  background: transparent;
+  border: 0;
+  min-height: 35px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.combined-toggle:hover {
+  background: #7254cf18;
+}
+.showing-hands .combined-toggle:hover {
+  background: #252c44;
+}
+.hands-switch {
+  width: 30px;
+  height: 18px;
+  background: #747487;
+  border-radius: 18px;
+  padding: 3px;
+}
+.hands-switch::before {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: white;
+}
+.showing-hands .hands-switch {
+  background: #b6a1ff;
+}
+.showing-hands .hands-switch::before {
+  transform: translateX(12px);
+  background: #15142c;
+}
+.move-actions {
+  margin-left: auto;
+  min-width: 0;
+}
+.move-actions select,
+.end-move {
+  color: #f4f3ff;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  min-height: 35px;
+  border-color: #444d6a;
+  background-color: #1b233b;
+}
+.move-actions select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' stroke='%23edeaff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");
+  background-size: 12px;
+  max-width: 198px;
+  color-scheme: dark;
+  cursor: pointer;
+}
+.end-move {
+  color: #e1d7ff;
+  white-space: nowrap;
+  padding: 4px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.move-actions :is(select, button):hover {
+  background-color: #303b5a;
+}
+.move-actions :focus-visible,
+.showing-hands button:focus-visible {
+  outline-color: #d2c6ff;
+  outline-width: 2px;
+  outline-offset: 2px;
+}
+.library-disclosure {
+  display: none;
+}
+.hand-details,
+.library-disclosure {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+:is(.hand-details, .library-disclosure) span {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.6px 1.6px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+:is(.hand-details, .library-disclosure)[aria-expanded="true"] span {
+  transform: translateY(2px) rotate(225deg);
+}
+.hand-studio {
+  --demo-piano: clamp(202px, calc(78dvh - 354px), 470px);
+  --demo-sheet: clamp(148px, 22dvh, 278px);
+}
+.hand-studio .song-head {
+  align-items: center;
+  margin-bottom: 0;
+}
+.hand-studio h1 {
+  font-size: clamp(24px, 2vw, 32px);
+  margin: 0;
+}
+.hand-studio .song-head p {
+  margin-top: 10px;
+}
+.hand-studio #hand-setup,
+.hand-studio .workspace {
+  margin-top: 16px;
+}
+.hand-studio .sheet-timeline-header {
+  padding: 7px 14px;
+}
+.hands button:disabled:has(.duet) {
+  display: none;
+}
+.hand-studio .sheet-timeline-legend {
+  display: none;
+}
+.hand-studio .sheet-timeline-progress {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.hand-studio
+  .work-main:not(.piano-expanded, .is-practicing)
+  .sheet-timeline-svg {
+  height: var(--demo-sheet);
+}
+.hand-studio .work-main:not(.piano-expanded, .is-practicing) .piano {
+  height: var(--demo-piano);
+}
+.hand-studio .roll {
+  container-type: inline-size;
+}
+.hand-studio .work-main:not(.piano-expanded) .practice-toolbar {
+  gap: 8px;
+}
+@media (min-width: 701px) {
+  .app.hand-studio {
+    margin-block: 10px;
+  }
+  .hand-studio .top {
+    min-height: 62px;
+    padding: 10px 20px;
+  }
+  .hand-studio .keyboard-help {
+    padding-block: 5px;
+  }
+  .hand-studio main {
+    padding: 16px 20px 24px;
+  }
+  .hand-studio .sidebar {
+    padding-top: 18px;
+  }
+  .hand-studio .practice-toolbar .hands button,
+  .hand-studio .practice-toolbar .tabs button {
+    padding-inline: 9px;
+  }
+}
+/* Keep the 5% stepper, percentage and fullscreen action together. The
+   selector retains its Playback speed accessible name at compact widths. */
+@media (max-width: 1320px) {
+  .work-main:not(.piano-expanded)
+    .practice-toolbar:has(.hands button:disabled)
+    .speed
+    > span:first-child {
+    display: none;
+  }
+}
+@media (min-width: 951px) and (max-width: 1380px) {
+  .hand-studio .body {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+  .hand-studio
+    .work-main:not(.piano-expanded)
+    .practice-toolbar
+    :is(.tabs, .hands)
+    button {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 1150px) {
+  .hand-studio .song-head {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+}
+@container (max-width:615px) {
+  .hand-controls {
+    padding: 4px 8px;
+    gap: 4px 8px;
+  }
+  .hand-hint {
+    display: none;
+  }
+  .hand-controls :is(button, select) {
+    min-height: 42px;
+  }
+  .move-actions select {
+    max-width: 175px;
+  }
+  .showing-hands:has(.end-move) .move-actions {
+    flex: 1 1 auto;
+    justify-content: space-between;
+  }
+}
+@container (max-width:348px) {
+  .combined-toggle svg {
+    display: none;
+  }
+  .move-actions select {
+    max-width: 157px;
+    font-size: 12px;
+  }
+  .hand-controls {
+    padding: 4px 6px;
+    gap: 4px;
+  }
+}
+@media (max-height: 480px) {
+  .hand-studio .work-main.piano-expanded .roll {
+    min-height: 170px;
+  }
+  .hand-studio .piano-expanded .fullscreen-book {
+    display: none;
+  }
+  .hand-studio .piano-expanded .fullscreen-song-title {
+    font-size: 17px;
+  }
+  .hand-studio .piano-expanded .sheet-timeline-header {
+    padding-block: 3px;
+  }
+  .hand-studio .work-main.piano-expanded .sheet-timeline-svg {
+    height: clamp(58px, calc(100dvh - 327px), 140px);
+  }
+  .hand-studio .piano-expanded .hand-controls {
+    padding-block: 3px;
+  }
+  .hand-studio .piano-expanded .hand-hint {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .hand-studio .library-disclosure {
+    display: flex;
+    margin: 0;
+    min-height: 42px;
+    padding: 6px 10px;
+  }
+  .hand-studio .sidebar.folded-library {
+    display: none;
+  }
+  .hand-studio main {
+    padding: 10px 12px;
+  }
+  .hand-studio .song-tools {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .hand-studio .hand-details,
+  .hand-studio .song-midi-download {
+    min-height: 40px;
+    font-size: 12px;
+  }
+
+  .hand-studio .sheet-timeline-header {
+    padding: 4px 9px;
+    gap: 5px;
+  }
+  .hand-studio .sheet-timeline-header strong {
+    font-size: 13px;
+  }
+  .hand-studio
+    .work-main:not(.piano-expanded)
+    .practice-toolbar
+    :is(.tabs, .hands)
+    button {
+    padding-inline: 8px;
+  }
+  .hand-studio .work-main:not(.piano-expanded, .is-practicing) .piano {
+    height: clamp(176px, calc(82dvh - 495px), 275px);
+  }
+  .hand-studio
+    .work-main:not(.piano-expanded, .is-practicing)
+    .sheet-timeline-svg {
+    height: clamp(125px, 18dvh, 172px);
+  }
+}
+
+.hand-studio .small-help {
+  display: none;
+}
+.watch-hands {
+  font-size: var(--text-sm);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+@media (min-width: 1240px) and (min-height: 700px) {
+  .hand-studio .work-main.is-practicing:has(.hand-controls) {
+    display: block;
+    height: auto;
+  }
+  .hand-studio .work-main.is-practicing:has(.hand-controls) .roll {
+    display: block;
+    min-height: 0;
+  }
+  .hand-studio
+    .work-main.is-practicing:has(.hand-controls)
+    .sheet-timeline-svg {
+    height: var(--demo-sheet);
+  }
+  .hand-studio .work-main.is-practicing:has(.hand-controls) .piano {
+    height: var(--demo-piano);
+  }
+}
+@media (max-width: 700px) {
+  .hand-studio .mobile-tools {
+    display: flex;
+    padding: 5px 12px;
+    gap: 6px;
+    align-items: center;
+    flex-wrap: wrap;
+    border-block: 1px solid var(--line);
+  }
+  .hand-studio .mobile-tools:has(details[open]) details {
+    flex-basis: 100%;
+  }
+  .hand-studio .mobile-tools .keyboard-help {
+    margin-left: auto;
+    border: 0;
+    padding: 6px;
+  }
+  .hand-studio .small-help {
+    display: inline;
+  }
+  .hand-studio .wide-help {
+    display: none;
+  }
+
+  .app
+    .work-main:not(.piano-expanded)
+    .practice-toolbar
+    :is(.tabs, .hands, .transport-buttons) {
+    flex-grow: 1;
+    justify-content: space-evenly;
+  }
+  .app .work-main:not(.piano-expanded) .playback-cluster {
+    justify-content: space-between;
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+  }
+  /* Wider system fonts can wrap the fullscreen label inside its button. */
+  .app .work-main:not(.piano-expanded) .playback-status {
+    flex-shrink: 0;
+  }
+  .app .work-main:not(.piano-expanded) .fullscreen-toggle {
+    white-space: normal;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+  .app .work-main:not(.piano-expanded) .fullscreen-toggle svg {
+    flex-shrink: 0;
+  }
+
+  .app .work-main:not(.piano-expanded) .roll-actions:has(.watch-hands) > span {
+    display: none;
+  }
+  .hand-studio .sheet-timeline-progress {
+    font-size: 11px;
+  }
+  .hand-studio #hand-setup,
+  .hand-studio .workspace {
+    margin-top: 8px;
+  }
+  .app
+    .work-main:not(.piano-expanded)
+    .practice-toolbar
+    :is(.tabs, .hands)
+    button {
+    padding: 0 7px;
+  }
+}
+@media (max-width: 375px) {
+  .app
+    .work-main:not(.piano-expanded)
+    .practice-toolbar
+    :is(.tabs, .hands)
+    button {
+    padding: 0 3px;
+    font-size: 12px;
+  }
+  .app .work-main:not(.piano-expanded) .playback-status {
+    padding: 0 1px;
+  }
+  .app .work-main:not(.piano-expanded) .playback-cluster {
+    column-gap: 2px;
+  }
+  .app .work-main:not(.piano-expanded) .fullscreen-toggle {
+    padding-inline: 5px;
+    gap: 3px;
+    font-size: 12px;
+  }
+  .hand-studio .song-head h1 {
+    font-size: 21px;
+  }
+}
+
+@media (max-width: 700px) {
+  .app .work-main:not(.piano-expanded) .practice-toolbar .transport-buttons {
+    justify-content: center;
+    gap: 10px;
+  }
+  .app .work-main:not(.piano-expanded) .transport-buttons .play {
+    flex-grow: 1;
+  }
+  .app .work-main:not(.piano-expanded) .transport-buttons .square {
+    width: 40px;
+  }
+  .hand-studio .song-tools {
+    max-width: 100%;
+  }
+}
+@container (max-width:460px) {
+  .showing-hands:has(.end-move) .move-actions {
+    flex-basis: 100%;
+  }
+  .showing-hands:has(.end-move) .combined-toggle {
+    display: none;
+  }
+}
+
+/* Tablet widths wrap the toolbar and need a shorter first screen. */
+@media (min-width: 701px) and (max-width: 1239px) {
+  .hand-studio .work-main:not(.piano-expanded, .is-practicing) .piano {
+    height: clamp(184px, calc(78dvh - 410px), 365px);
+  }
+  .hand-studio
+    .work-main:not(.piano-expanded)
+    .practice-toolbar
+    .playback-cluster {
+    flex: 1 1 auto;
+    justify-content: space-between;
+  }
+}
+@media (min-width: 701px) and (max-width: 950px) {
+  .hand-studio .work-main:not(.piano-expanded, .is-practicing) .piano {
+    height: clamp(184px, calc(78dvh - 515px), 345px);
+  }
+  .hand-studio
+    .work-main:not(.piano-expanded, .is-practicing)
+    .sheet-timeline-svg {
+    height: clamp(126px, 18dvh, 180px);
+  }
+  .hand-studio .song-head h1 {
+    font-size: 22px;
+  }
+}
+@media (max-width: 370px) {
+  .hand-studio .top:not(:has(select)) .brand-name {
+    display: none;
+  }
+  .hand-studio .top {
+    padding-inline: 7px;
+  }
+  .hand-studio .top .device {
+    font-size: 12px;
+  }
+  .hand-studio .mobile-tools {
+    padding: 3px 7px;
+  }
+  .hand-studio .library-disclosure {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .hand-studio .mobile-tools .keyboard-help {
+    font-size: 12px;
+  }
+  .hand-studio main {
+    padding: 8px;
+  }
+  .hand-studio .sheet-timeline-header strong {
+    font-size: 12px;
+  }
+  .hand-studio .sheet-timeline-header {
+    padding: 3px 5px;
+  }
+  .hand-studio .score-mode {
+    padding-inline: 5px;
+  }
+  .app .work-main:not(.piano-expanded) .practice-toolbar {
+    gap: 6px 3px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hand-studio :is(button, .tabs-indicator) {
+    transition: none;
+  }
+}
+
+@media (min-width: 1201px) and (max-width: 1320px) {
+  .work-main:not(.piano-expanded)
+    .practice-toolbar:has(.hands button:disabled) {
+    gap: 8px;
+  }
+  .work-main:not(.piano-expanded)
+    .practice-toolbar:has(.hands button:disabled)
+    :is(.tabs, .hands)
+    button {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 700px) {
+  .app .work-main:not(.piano-expanded) .practice-toolbar {
+    gap: 8px 4px;
+  }
+  .app .work-main:not(.piano-expanded) .speed > span:first-child {
+    display: none;
+  }
+  .app
+    .work-main:not(.piano-expanded)
+    .practice-toolbar
+    :is(.hands, .tabs)
+    button {
+    flex-grow: 1;
+  }
+  .app .work-main:not(.piano-expanded) .practice-toolbar .tabs-indicator {
+    pointer-events: none;
+  }
+  .app:not(.hand-studio) .piece-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 12px;
+    margin-bottom: 0;
+  }
+  .app:not(.hand-studio) .piece-head > div:first-child,
+  .app:not(.hand-studio) .piece-heading {
+    display: contents;
+  }
+  .piece-heading h1 {
+    grid-column: 1/-1;
+    text-wrap: balance;
+  }
+  .piece-head p {
+    grid-column: 1/-1;
+    grid-row: 3;
+    margin: 0;
+    text-wrap: pretty;
+  }
+  .app:not(.hand-studio) .piece-head .song-tools {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .app:not(.hand-studio) .piece-head:has(.song-story) .song-tools {
+    grid-column: 1/-1;
+    grid-row: 4;
+  }
+  .piece-book {
+    font-size: var(--text-xs);
+  }
+  .piece-head .song-midi-download {
+    padding: 6px 9px;
+    font-size: var(--text-xs);
+  }
+}
+@media (max-width: 345px) {
+  .app .work-main:not(.piano-expanded) .speed select {
+    width: 64px;
+  }
+  .app
+    .work-main:not(.piano-expanded)
+    .practice-toolbar
+    :is(.hands, .tabs)
+    button {
+    padding-inline: 2px;
   }
 }

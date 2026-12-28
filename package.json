@@ -24,6 +24,7 @@
     "midi-file": "^1.2.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "three": "0.180.0",
     "vexflow": "5.12.0"
   },
   "devDependencies": {
@@ -32,6 +33,7 @@
     "@types/node": "^22.20.5",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "@types/three": "0.180.0",
     "@vitest/coverage-v8": "^4.1.12",
     "eslint": "^10.13.0",
     "eslint-plugin-react-hooks": "^7.1.1",

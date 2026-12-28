@@ -88,23 +88,31 @@ test("the story stops for practice, and a recital piece has none", async ({
   await playStory(page).click();
   await expect.poll(() => storyPlaying(page)).toBe(true);
   await page.keyboard.press("Space");
-  await expect(page.getByRole("button", { name: "Ⅱ Pause" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Pause", exact: true }),
+  ).toBeVisible();
   await expect(playStory(page)).toHaveAttribute("aria-pressed", "false");
   expect(await storyPlaying(page)).toBe(false);
 
   // The story pauses practice.
   await playStory(page).click();
-  await expect(page.getByRole("button", { name: "▷ Play" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Play", exact: true }),
+  ).toBeVisible();
   await expect.poll(() => storyPlaying(page)).toBe(true);
   await page.keyboard.press("Enter");
   await expect(
     page.getByRole("button", { name: "Exit full screen" }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Ⅱ Pause" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Pause", exact: true }),
+  ).toBeVisible();
   expect(await storyPlaying(page)).toBe(false);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Space");
-  await expect(page.getByRole("button", { name: "▷ Play" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Play", exact: true }),
+  ).toBeVisible();
 
   // Another song stops it. The CD has no Recital Book 3 tracks.
   await playStory(page).click();

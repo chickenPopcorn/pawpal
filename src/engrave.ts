@@ -247,9 +247,14 @@ function engrave(
       const above = marking === "octaveUp";
       const starts = !previous?.[marking];
       const ends = !line[index + 1]?.[marking];
+      // Leave room for the measure number when a bracket starts after a barline.
+      const octaveX =
+        above && index > 0
+          ? Math.max(begin - 5, x + 9 + 10 * String(bar.number).length)
+          : begin - 5;
       if (starts) {
         const octave = label.cloneNode() as SVGTextElement;
-        octave.setAttribute("x", String(begin - 5));
+        octave.setAttribute("x", String(octaveX));
         octave.setAttribute("class", "engraved-octave");
         octave.setAttribute("y", above ? "30" : "272");
         octave.textContent = above ? "8va" : "8vb";
@@ -258,12 +263,12 @@ function engrave(
       const bracket = document.createElementNS(svg.namespaceURI, "path");
       bracket.setAttribute(
         "d",
-        `M ${starts ? begin + 29 : x} ${above ? 24 : 268} H ${x + w - 1}${ends ? (above ? " v8" : " v-8") : ""}`,
+        `M ${starts ? octaveX + 34 : x} ${above ? 24 : 268} H ${x + w - 1}${ends ? (above ? " v8" : " v-8") : ""}`,
       );
       bracket.setAttribute("stroke-dasharray", "5 3");
       bracket.setAttribute("fill", "none");
       svg.appendChild(bracket);
-      if (above && !starts) label.setAttribute("y", "16");
+      if (above && index > 0) label.setAttribute("y", "16");
     }
     x += w;
   }
@@ -287,8 +292,7 @@ export function makePaper(score: Score, song: Song) {
   function layout(width: number) {
     return scoreLines(measures, width);
   }
-  // Reuse the second system when it becomes the current one. Limit SVG storage
-  // to the visible lines and their neighbors, even during long playback.
+  // Keep recent systems for seeking and short practice loops.
   const cache = new Map<Measure[], ReturnType<typeof engrave>>();
   function lineInk(line: Measure[], width: number) {
     let row = cache.get(line);
@@ -299,38 +303,20 @@ export function makePaper(score: Score, song: Song) {
     }
     return row;
   }
-  function page(
-    lines: Measure[][],
-    first: number,
-    count: number,
-    width: number,
-  ) {
-    const visible = lines.slice(first, first + count);
-    const w = Math.max(
-      width,
-      ...visible.map((line) =>
-        line.length === 1 ? line[0].width + 120 : width,
-      ),
+  function page(line: Measure[], width: number) {
+    // Give a single dense measure enough room even on a phone.
+    const row = lineInk(
+      line,
+      line.length === 1 ? Math.max(width, line[0].width + 120) : width,
     );
-    const rows = visible.map((line) => lineInk(line, w));
-    const height = rows.length * lineHeight;
     return {
-      rows,
-      width: w,
-      height,
+      ...row,
+      height: lineHeight,
       cursor(beat: number) {
-        const index = rows.length > 1 && beat >= rows[1].points[0].beat ? 1 : 0;
-        return {
-          x: interpolate(rows[index].points, "beat", beat),
-          y: index * lineHeight,
-        };
+        return interpolate(row.points, "beat", beat);
       },
-      time(x: number, y: number) {
-        const row =
-          rows[
-            Math.max(0, Math.min(rows.length - 1, Math.floor(y / lineHeight)))
-          ];
-        if (first === 0 && row === rows[0] && x < 70) return 0;
+      time(x: number) {
+        if (line[0].number === 1 && x < 70) return 0;
         return Math.min(
           song.duration,
           score.clock.time(interpolate(row.points, "x", x) + score.leadInBeats),

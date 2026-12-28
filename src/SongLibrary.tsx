@@ -1,3 +1,4 @@
+import { hasCombined } from "./hands/plan";
 import { memo, useEffect, useEffectEvent, useRef, useState } from "react";
 import { books, bookForSong, CLASSES_TITLE, songsInBook } from "./books";
 import type { SongBook } from "./library";
@@ -21,7 +22,7 @@ const bookPaths = {
   workbook: "m3 21 1-5L17 3l4 4L8 20Zm11-15 4 4M4 16l4 4",
 };
 
-function BookIcon({ book }: { book: SongBook | "workbook" }) {
+export function BookIcon({ book }: { book: SongBook | "workbook" }) {
   return (
     <svg
       className="library-section-icon"
@@ -70,9 +71,11 @@ export const SongLibrary = memo(function SongLibrary({
 }) {
   const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  // Books start folded, even for the restored song; a later song change opens
-  // that song's book.
-  const [expanded, setExpanded] = useState(() => allBooks(false));
+  // Show the two hand demonstrations together when reopening either piece.
+  const [expanded, setExpanded] = useState(() => {
+    const current = songs.find((s) => s.id === selected);
+    return { ...allBooks(false), movies: !!current && hasCombined(current) };
+  });
   const [workbookOpen, setWorkbookOpen] = useState(false);
   const started = useRef(false);
   const revealSelection = useEffectEvent(() => {

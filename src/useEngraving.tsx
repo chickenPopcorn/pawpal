@@ -42,30 +42,22 @@ export function useEngraving(
     };
   }, [solo, song, score]);
   const paper = solo && prepared?.score === score ? prepared.paper : undefined;
-  const rows = size.height >= 370 && size.width >= 840 ? 2 : 1;
   const width = Math.max(
     440,
-    Math.round((size.width * LINE_HEIGHT * rows) / size.height),
+    Math.round((size.width * LINE_HEIGHT) / size.height),
   );
   const lines = useMemo(() => paper?.layout(width), [paper, width]);
-  const first = lines
-    ? lines.findIndex((line) => line.at(-1)!.number > measure)
-    : 0;
+  const line = lines?.find((system) => system.at(-1)!.number > measure);
   const held = useRef<Page | undefined>(undefined);
   // Cache the entire displayed system between animation frames.
   const result = useMemo(() => {
-    if (guide || !paper || !lines) return;
+    if (guide || !paper || !line) return;
     try {
-      return paper.page(
-        lines,
-        Math.max(0, Math.min(first, lines.length - rows)),
-        rows,
-        width,
-      );
+      return paper.page(line, width);
     } catch {
       return null;
     }
-  }, [guide, paper, lines, first, rows, width]);
+  }, [guide, paper, line, width]);
   useLayoutEffect(() => {
     if (!dragging) held.current = result ?? undefined;
   }, [result, dragging]);
@@ -98,34 +90,28 @@ export function EngravedInk({
   const host = useRef<SVGGElement>(null);
   useLayoutEffect(() => {
     const root = host.current!;
-    root.replaceChildren(
-      ...page.rows.map((r, i) => {
-        r.svg.setAttribute("y", String(i * LINE_HEIGHT));
-        return r.svg;
-      }),
-    );
+    root.replaceChildren(page.svg);
     return () => root.replaceChildren();
   }, [page]);
   useLayoutEffect(() => {
-    for (const row of page.rows)
-      for (const { element, note } of row.heads) {
-        const enabled = selected.has(note.id);
-        const played = isNotePlayed(note, mode, hit, position, from);
-        const active =
-          enabled &&
-          !hit.has(note.id) &&
-          position >= note.start - 0.002 &&
-          position < note.end;
-        element.classList.toggle("playing", active);
-        element.classList.toggle("dimmed", !enabled || (!active && played));
-      }
+    for (const { element, note } of page.heads) {
+      const enabled = selected.has(note.id);
+      const played = isNotePlayed(note, mode, hit, position, from);
+      const active =
+        enabled &&
+        !hit.has(note.id) &&
+        position >= note.start - 0.002 &&
+        position < note.end;
+      element.classList.toggle("playing", active);
+      element.classList.toggle("dimmed", !enabled || (!active && played));
+    }
   });
-  const { x, y } = page.cursor(beat);
+  const x = page.cursor(beat);
   return (
     <>
       <rect
         x={x - 14}
-        y={y + 38}
+        y="38"
         width={32}
         height={210}
         fill="var(--accent)"
@@ -133,7 +119,7 @@ export function EngravedInk({
         rx="5"
       />
       <g ref={host} className="engraved-ink" />
-      <g pointerEvents="none" transform={`translate(${x - 14} ${y})`}>
+      <g pointerEvents="none" transform={`translate(${x - 14} 0)`}>
         <line className="sheet-playhead" x1="0" x2="0" y1="38" y2="248" />
         <path className="sheet-playhead-tip" d="M -5 32 H 5 L 0 39 Z" />
       </g>

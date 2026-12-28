@@ -110,11 +110,27 @@ D2, E2 and F2. See [Workbook games](workbook-games.md) for every page's plan.
 ## Score, waterfall and shortcuts
 
 **Movie Themes** and **Classical** open in an engraved piano score. The purple
-cursor follows the music and the display advances by staff system. Tall, wide
-windows show two systems. An 8va bracket means play an octave higher than
-printed. An 8vb bracket means play an octave lower. **Show guide** switches to
+cursor follows the music. The score shows one row at a time, with treble and
+bass together, and advances when playback reaches the next row. An 8va
+bracket means play an octave higher than printed. An 8vb bracket means play
+an octave lower. **Show guide** switches to
 the color-coded scrolling view with note names and available fingering. **Show score** returns without moving playback.
 The lesson and recital books keep the guided view.
+
+In **Listen**, _River Flows in You_ and _Summer_ also offer **3D hands**.
+The hands demonstrate suggested fingering with three seconds of upcoming
+notes. Each wrist stays in place until the next notes require a new position.
+A finger may lift before a sound ends to prepare the next key. The recorded
+playback timing stays the same. Turn off **3D hands** to return to the
+standard waterfall. This view also returns automatically in the other
+practice modes or when 3D rendering is unavailable.
+
+**Review fast moves** lists quick hand shifts by bar, hand and time. Select a
+move and press **Play** to repeat it at 40% speed. **Back to** restores your
+place, speed and original loop. Review only lists hands that are enabled.
+On a phone, open **Library & calendar** to change pieces. **Fingering & details**
+shows the starting positions and credits. With reduced motion enabled,
+the 3D demo starts off. Turn it on to watch the hands.
 
 The engraved view uses VexFlow with the local Bravura font. The guide stays
 available if the renderer or font fails to load. Both views use the same song

@@ -632,7 +632,7 @@ export function SheetTimeline({
     point.y = event.clientY;
     const local = point.matrixTransform(matrix.inverse());
     if (page) {
-      onSeek(page.time(local.x, local.y));
+      onSeek(page.time(local.x));
       return;
     }
     // The clef/count-in area also provides a way back to the very beginning.
