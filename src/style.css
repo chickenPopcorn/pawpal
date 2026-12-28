@@ -2907,11 +2907,6 @@ footer a {
   fill: currentColor;
   stroke: currentColor;
 }
-@media (min-width: 1250px) and (min-height: 940px) {
-  .work-main .engraved .sheet-timeline-svg {
-    height: min(47dvh, 520px);
-  }
-}
 
 .combined-piano {
   position: relative;
@@ -3167,21 +3162,6 @@ footer a {
     gap: 10px;
   }
 }
-@media (min-width: 1240px) and (min-height: 1040px) {
-  .hand-studio {
-    --tall-piano: clamp(286px, calc(63dvh - 354px), 480px);
-    --tall-sheet: clamp(375px, 37dvh, 480px);
-  }
-  .hand-studio
-    .work-main:not(.piano-expanded, .is-practicing)
-    .engraved
-    .sheet-timeline-svg {
-    height: var(--tall-sheet);
-  }
-  .hand-studio .work-main:not(.piano-expanded, .is-practicing) .piano {
-    height: var(--tall-piano);
-  }
-}
 @container (max-width:615px) {
   .hand-controls {
     padding: 4px 8px;
@@ -3308,17 +3288,6 @@ footer a {
   }
   .hand-studio .work-main.is-practicing:has(.hand-controls) .piano {
     height: var(--demo-piano);
-  }
-}
-@media (min-width: 1240px) and (min-height: 1040px) {
-  .hand-studio
-    .work-main.is-practicing:has(.hand-controls)
-    .engraved
-    .sheet-timeline-svg {
-    height: var(--tall-sheet);
-  }
-  .hand-studio .work-main.is-practicing:has(.hand-controls) .piano {
-    height: var(--tall-piano);
   }
 }
 @media (max-width: 700px) {

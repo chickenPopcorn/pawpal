@@ -90,8 +90,8 @@ describe("engraved solo scores", () => {
     expect(bar.right.filter((e) => e.triplet)).toHaveLength(3);
     expect(bar.right.filter((e) => e.tied.length)).toHaveLength(1);
     const paper = makePaper(buildScore(song), song);
-    const page = paper.page(paper.layout(820), 0, 1, 820);
-    expect(page.rows[0].svg.querySelectorAll("[data-note-id]")).toHaveLength(5);
+    const page = paper.page(paper.layout(820)[0], 820);
+    expect(page.svg.querySelectorAll("[data-note-id]")).toHaveLength(5);
   });
   it("displays shared chord beams, accidentals, articulation, and octave lines", () => {
     const song = piece(
@@ -103,23 +103,38 @@ describe("engraved solo scores", () => {
     const paper = makePaper(buildScore(song), song);
     const systems = paper.layout(820);
     expect(systems.length).toBe(2);
-    const page = paper.page(systems, 0, 2, 820);
-    expect(page.rows).toHaveLength(2);
-    expect(page.rows[0].svg.querySelectorAll(".vf-stavenote")).toHaveLength(18);
-    expect(page.rows[0].heads).toHaveLength(32);
-    expect(
-      page.rows[0].svg.querySelector(".engraved-octave")?.textContent,
-    ).toBe("8va");
-    expect(page.rows[0].svg.querySelector(".vf-beam")).not.toBeNull();
-    expect(page.cursor(8).y).toBe(LINE_HEIGHT);
-    expect(page.cursor(7).y).toBe(0);
-    expect(page.time(0, 0)).toBe(0);
-    expect(page.time(1000, LINE_HEIGHT)).toBe(16);
+    const page = paper.page(systems[0], 820);
+    const next = paper.page(systems[1], 820);
+    expect(page.height).toBe(LINE_HEIGHT);
+    expect(next.height).toBe(LINE_HEIGHT);
+    expect(page.svg.querySelectorAll(".vf-stavenote")).toHaveLength(18);
+    expect(page.heads).toHaveLength(32);
+    expect(page.svg.querySelector(".engraved-octave")?.textContent).toBe("8va");
+    expect(page.svg.querySelector(".vf-beam")).not.toBeNull();
+    expect(page.time(0)).toBe(0);
+    expect(page.time(1000)).toBe(8);
+    expect(next.time(0)).toBe(8);
+    expect(next.time(1000)).toBe(16);
     for (const beat of [0, 1, 1.2, 3.5, 4, 6.125, 8, 10.25, 15.5]) {
-      const { x, y } = page.cursor(beat);
-      expect(page.time(x, y)).toBeCloseTo(beat);
+      const system = beat < 8 ? page : next;
+      expect(system.time(system.cursor(beat))).toBeCloseTo(beat);
     }
-    expect(paper.page(systems, 0, 1, 820).rows[0]).toBe(page.rows[0]);
+    expect(paper.page(systems[0], 820).svg).toBe(page.svg);
+  });
+  it("keeps the bar number above an octave marking that starts mid-system", () => {
+    const song = piece([makeNote(66, 0), makeNote(96, 4)]);
+    const paper = makePaper(buildScore(song), song);
+    const { svg } = paper.page(paper.layout(900)[0], 900);
+    const label = svg.querySelectorAll(".engraved-number")[1];
+    const octave = svg.querySelector(".engraved-octave")!;
+    expect(label.textContent).toBe("2");
+    expect(octave.textContent).toBe("8va");
+    expect(
+      Number(octave.getAttribute("x")) - Number(label.getAttribute("x")),
+    ).toBeGreaterThan(12);
+    expect(Number(label.getAttribute("y"))).toBeLessThan(
+      Number(octave.getAttribute("y")),
+    );
   });
   it("limits the visible line length and preserves every bar across layout changes", () => {
     const song = piece([makeNote(60, 0), makeNote(65, 43)]);
@@ -133,9 +148,9 @@ describe("engraved solo scores", () => {
     }
     const paper = makePaper(buildScore(song), song);
     const lines = paper.layout(340);
-    for (const [i, line] of lines.entries()) {
-      const page = paper.page(lines, i, 1, 340);
-      expect(page.rows[0].points[0].beat).toBe(line[0].start);
+    for (const line of lines) {
+      const page = paper.page(line, 340);
+      expect(page.points[0].beat).toBe(line[0].start);
     }
   });
   it("uses a safe fallback for extreme imports", () => {
@@ -165,7 +180,7 @@ describe("engraved solo scores", () => {
     const paper = makePaper(score, song);
     for (const width of [450, 1400]) {
       const lines = paper.layout(width);
-      const rows = lines.map((_, i) => paper.page(lines, i, 1, width).rows[0]);
+      const rows = lines.map((line) => paper.page(line, width));
       const targets = rows.flatMap((r) =>
         Array.from(r.svg.querySelectorAll("[data-note-id]"), (n) =>
           n.getAttribute("data-note-id"),
@@ -189,7 +204,7 @@ describe("engraved solo scores", () => {
   it("keeps A0 visible and seekable on the bass staff", () => {
     const song = piece([makeNote(21, 0, 1, 2)]);
     const paper = makePaper(buildScore(song), song);
-    const { svg } = paper.page(paper.layout(840), 0, 1, 840).rows[0];
+    const { svg } = paper.page(paper.layout(840)[0], 840);
     const target = svg.querySelector("[data-note-id]")!;
     expect(
       Number(target.getAttribute("y")) + Number(target.getAttribute("height")),
@@ -208,8 +223,6 @@ describe("engraved solo scores", () => {
   it("uses the guide for a spread outside the available ledger space", () => {
     const song = piece([makeNote(60, 0), makeNote(108, 2)]);
     const paper = makePaper(buildScore(song), song);
-    expect(() => paper.page(paper.layout(840), 0, 1, 840)).toThrow(
-      /staff area/,
-    );
+    expect(() => paper.page(paper.layout(840)[0], 840)).toThrow(/staff area/);
   });
 });

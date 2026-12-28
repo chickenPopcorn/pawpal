@@ -110,9 +110,10 @@ D2, E2 and F2. See [Workbook games](workbook-games.md) for every page's plan.
 ## Score, waterfall and shortcuts
 
 **Movie Themes** and **Classical** open in an engraved piano score. The purple
-cursor follows the music and the display advances by staff system. Tall, wide
-windows show two systems. An 8va bracket means play an octave higher than
-printed. An 8vb bracket means play an octave lower. **Show guide** switches to
+cursor follows the music. The score shows one row at a time, with treble and
+bass together, and advances when playback reaches the next row. An 8va
+bracket means play an octave higher than printed. An 8vb bracket means play
+an octave lower. **Show guide** switches to
 the color-coded scrolling view with note names and available fingering. **Show score** returns without moving playback.
 The lesson and recital books keep the guided view.
 

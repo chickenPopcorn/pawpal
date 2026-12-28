@@ -95,7 +95,7 @@ test("a missing notation module leaves the practice guide playable", async ({
   await expect(page.locator(".play")).toContainText("Pause");
 });
 
-test("Listen advances across display switches on a two-system score", async ({
+test("Tall screens show one piano system through playback, seeking and Guide switches", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1680, height: 1050 });
@@ -103,7 +103,7 @@ test("Listen advances across display switches on a two-system score", async ({
   await page.locator('[aria-controls="library-movies"]').click();
   await page.locator("#library-movies .song").click();
   const rows = page.locator(".engraved-ink > svg");
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(1);
   await page
     .getByRole("group", { name: "Practice mode" })
     .getByRole("button", { name: "Listen" })
@@ -114,6 +114,24 @@ test("Listen advances across display switches on a two-system score", async ({
   const marker = sheet.locator(".sheet-playhead");
   const x = async () => (await marker.boundingBox())!.x;
   await sheet.press("Home");
+  // The test arrangement opens with a one-beat count-in.
+  await sheet.press("ArrowRight");
+  const labels = rows.locator(".engraved-number");
+  const firstLine = await labels.allTextContents();
+  expect(firstLine.length).toBeGreaterThan(0);
+  for (let i = 0; i < firstLine.length; i++)
+    await sheet.press("Shift+ArrowRight");
+  await expect(rows).toHaveCount(1);
+  await expect(labels.first()).toHaveText(String(firstLine.length + 1));
+  await sheet.press("ArrowLeft");
+  await expect(labels).toHaveText(firstLine);
+  await page.locator(".play").click();
+  await expect(labels.first()).toHaveText(String(firstLine.length + 1), {
+    timeout: 10000,
+  });
+  await expect(rows).toHaveCount(1);
+  await page.locator(".play").click();
+  await sheet.press("Home");
   const start = await x();
   await page.locator(".play").click();
   await expect.poll(x, { timeout: 10000 }).toBeGreaterThan(start + 5);
@@ -123,7 +141,7 @@ test("Listen advances across display switches on a two-system score", async ({
   await expect.poll(position).toBeGreaterThan(before);
   const during = await position();
   await page.getByRole("button", { name: "Show score" }).click();
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(1);
   await expect.poll(position).toBeGreaterThan(during);
   await expect(page.locator(".play")).toContainText("Pause");
   await page.locator(".play").click();
