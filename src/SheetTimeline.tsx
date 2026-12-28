@@ -324,6 +324,23 @@ function Rest({
 
 /** A compact moving score. Layout work is cached; playback only changes states. */
 export function SheetTimeline({
+  hidden,
+  ...props
+}: SheetTimelineProps & { hidden?: boolean }) {
+  // Keep the learner's score/guide preference when the waterfall fills the stage.
+  const [guide, setGuide] = useState(false);
+  return hidden ? null : (
+    <VisibleScore
+      {...props}
+      guide={guide}
+      onToggleGuide={() => setGuide((v) => !v)}
+    />
+  );
+}
+
+function VisibleScore({
+  guide,
+  onToggleGuide,
   song,
   position,
   mode,
@@ -332,7 +349,7 @@ export function SheetTimeline({
   from = 0,
   onSeek,
   octaves = 0,
-}: SheetTimelineProps) {
+}: SheetTimelineProps & { guide: boolean; onToggleGuide: () => void }) {
   const svg = useRef<SVGSVGElement>(null);
   const clipId = useId();
   const [size, setSize] = useState({ width: 960, height: 210 });
@@ -378,7 +395,6 @@ export function SheetTimeline({
     Math.min(score.measureCount - 1, score.meter.at(beat).measure),
   );
   const currentBar = score.meter.measureAt(currentMeasure);
-  const [guide, setGuide] = useState(false);
   const { solo, page, failed, loading } = useEngraving(
     song,
     score,
@@ -724,7 +740,7 @@ export function SheetTimeline({
                 ? "Engraving unavailable. Showing the labeled guide."
                 : "Switch between the engraved score and the labeled guide"
             }
-            onClick={() => setGuide((v) => !v)}
+            onClick={onToggleGuide}
           >
             {loading
               ? "Loading score…"

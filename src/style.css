@@ -2590,9 +2590,6 @@ footer a {
   display: flex;
   flex-direction: column;
 }
-.piano-expanded .sheet-timeline-svg {
-  height: clamp(160px, 28vh, 250px);
-}
 .piano-expanded .roll-caption {
   flex: 0 0 auto;
 }
@@ -2617,15 +2614,6 @@ footer a {
   }
   .piano-expanded .roll:has(.has-correction) {
     min-height: 200px;
-  }
-  .piano-expanded .sheet-timeline {
-    margin-bottom: 4px;
-  }
-  .piano-expanded .sheet-timeline-header {
-    padding-top: 2px;
-  }
-  .piano-expanded .sheet-timeline-svg {
-    height: clamp(70px, 100dvh - 267px, 160px);
   }
 }
 @media (max-width: 700px), (max-height: 600px) {
@@ -2679,70 +2667,59 @@ footer a {
 .piano-expanded .fullscreen-toggle .exit-text {
   font-size: var(--text-sm);
 }
-@media (max-width: 1550px) {
-  .piano-expanded .practice-toolbar {
-    gap: 8px;
-  }
-  .piano-expanded .playback-cluster,
-  .piano-expanded .transport-buttons {
-    display: contents;
-  }
-  .piano-expanded .fullscreen-song-heading {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-  .piano-expanded .more-practice {
-    display: block;
-    order: 2;
-    min-height: 40px;
-    padding: 0 12px;
-  }
-  .piano-expanded .play {
-    order: 1;
-    min-height: 40px;
-    border-radius: 10px;
-  }
-  .piano-expanded .fullscreen-toggle {
-    order: 3;
-  }
-  .piano-expanded
-    .practice-toolbar
-    :is(
-      .toolbar-preferences,
-      .square,
-      .playback-status,
-      .song-navigation,
-      .appearance
-    ) {
-    display: none;
-  }
-  .piano-expanded .options-open::before {
-    content: "";
-    order: 4;
-    flex-basis: 100%;
-  }
-  .piano-expanded .options-open .toolbar-preferences {
-    display: contents;
-  }
-  .piano-expanded
-    .options-open
-    :is(
-      .tabs,
-      .hands,
-      .square,
-      .playback-status,
-      .song-navigation,
-      .appearance
-    ) {
-    display: flex;
-    order: 5;
-    max-width: 100%;
-  }
-  .piano-expanded .options-open .square {
-    align-items: center;
-    justify-content: center;
-    min-height: 40px;
-  }
+
+.piano-expanded .playback-cluster,
+.piano-expanded .transport-buttons {
+  display: contents;
+}
+.piano-expanded .fullscreen-song-heading {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.piano-expanded .more-practice {
+  display: block;
+  order: 2;
+  min-height: 40px;
+  padding: 0 12px;
+}
+.piano-expanded .play {
+  order: 1;
+  min-height: 40px;
+  border-radius: 10px;
+}
+.piano-expanded .fullscreen-toggle {
+  order: 3;
+}
+.piano-expanded
+  .practice-toolbar
+  :is(
+    .toolbar-preferences,
+    .square,
+    .playback-status,
+    .song-navigation,
+    .appearance
+  ) {
+  display: none;
+}
+.piano-expanded .options-open::before {
+  content: "";
+  order: 4;
+  flex-basis: 100%;
+}
+.piano-expanded .options-open .toolbar-preferences {
+  display: contents;
+}
+.piano-expanded
+  .options-open
+  :is(.tabs, .hands, .square, .playback-status, .song-navigation, .appearance) {
+  display: flex;
+  order: 5;
+  max-width: 100%;
+}
+.piano-expanded .options-open .square {
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
 }
 @media (max-width: 700px) {
   .piano-expanded .fullscreen-toggle .exit-text span,
@@ -2762,6 +2739,220 @@ footer a {
   .piano-expanded .more-practice,
   .piano-expanded .fullscreen-toggle {
     padding: 0 8px;
+  }
+}
+
+/* Fullscreen uses one transport. Both views can seek without leaving the stage. */
+.focus-views {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  padding: 3px;
+  background: var(--control);
+  border: 1px solid var(--edge);
+  border-radius: 11px;
+}
+.focus-views label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 13px;
+  min-height: 34px;
+  font-weight: 550;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.focus-views input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.focus-views label:hover {
+  background: var(--hover);
+}
+.focus-views label:has(input:checked) {
+  color: var(--selected-text);
+  background: var(--soft);
+}
+.focus-views label:has(input:focus-visible) {
+  outline: 2px solid var(--action);
+  outline-offset: 1px;
+}
+.focus-seek {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+  padding-top: 10px;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.focus-seek input {
+  flex: 1;
+  appearance: none;
+  min-width: 0;
+  height: 34px;
+  background-color: transparent;
+  background-size: 100% 5px;
+  background-position: center;
+  background-repeat: no-repeat;
+  cursor: pointer;
+  margin: 0;
+}
+.focus-seek input::-webkit-slider-thumb {
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--action);
+}
+.focus-seek input::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--action);
+}
+.piano-expanded .playback-status .time {
+  display: none;
+}
+.piano-expanded[data-view="score"] .sheet-timeline {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 145px;
+  margin: 0;
+}
+.piano-expanded[data-view="score"] .sheet-timeline-header {
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.piano-expanded[data-view="score"] .sheet-timeline-svg {
+  margin: auto;
+  flex: 1 1 0;
+  min-height: 85px;
+  max-height: clamp(230px, 34vw, 605px);
+}
+.piano-expanded .keys-only .piano {
+  flex: none;
+  height: clamp(60px, calc(40dvh - 68px), 132px);
+}
+.piano-expanded .roll.keys-only {
+  flex: 0 0 auto;
+  min-height: 0;
+  margin-top: 10px;
+}
+.focus-review {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: var(--text-sm);
+}
+@media (min-width: 1040px) {
+  .piano-expanded .practice-toolbar .playback-status {
+    display: flex;
+    order: 1;
+  }
+  .piano-expanded .practice-toolbar .play {
+    order: 2;
+  }
+  .piano-expanded .more-practice {
+    order: 3;
+  }
+  .piano-expanded .fullscreen-toggle {
+    order: 4;
+  }
+}
+@media (max-width: 810px) {
+  .piano-expanded .practice-toolbar {
+    gap: 6px;
+  }
+  .focus-views label {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+}
+@media (max-width: 610px) and (min-height: 481px), (max-width: 529px) {
+  .piano-expanded .focus-views {
+    order: 4;
+    flex: 1 1 100%;
+  }
+  .piano-expanded .focus-views label {
+    flex: 1;
+  }
+  .piano-expanded .options-open::before {
+    display: none;
+  }
+  .focus-seek {
+    padding-top: 4px;
+    gap: 8px;
+  }
+  .piano-expanded[data-view="score"] .sheet-timeline-header {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .piano-expanded .sheet-timeline-legend {
+    display: none;
+  }
+}
+@media (max-height: 480px) {
+  .piano-expanded .fullscreen-book {
+    display: none;
+  }
+  .piano-expanded .focus-seek {
+    padding-top: 0;
+  }
+  .piano-expanded .focus-seek input {
+    height: 28px;
+  }
+  .piano-expanded[data-view="score"] .sheet-timeline-header {
+    padding-block: 3px;
+  }
+  .piano-expanded[data-view="score"] .sheet-timeline {
+    min-height: 116px;
+  }
+  .piano-expanded .roll.keys-only {
+    margin-top: 4px;
+  }
+  .piano-expanded .roll.keys-only .has-correction {
+    font-size: 12px;
+    padding: 2px 6px;
+  }
+  .piano-expanded .roll.keys-only:has(.has-correction) .piano {
+    height: clamp(52px, calc(40dvh - 96px), 96px);
+  }
+  .piano-expanded .practice-toolbar {
+    margin-bottom: 2px;
+  }
+}
+@media (max-height: 480px) and (min-width: 530px) and (max-width: 610px) {
+  .focus-views label {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+  .focus-views label svg {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .focus-views label:has(input:checked) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .focus-seek input {
+    appearance: auto;
   }
 }
 .workbook-input-help {
@@ -3245,7 +3436,7 @@ footer a {
   }
 }
 @media (max-height: 480px) {
-  .hand-studio .work-main.piano-expanded .roll {
+  .hand-studio .work-main.piano-expanded[data-view="waterfall"] .roll {
     min-height: 170px;
   }
   .hand-studio .piano-expanded .fullscreen-book {
@@ -3256,9 +3447,6 @@ footer a {
   }
   .hand-studio .piano-expanded .sheet-timeline-header {
     padding-block: 3px;
-  }
-  .hand-studio .work-main.piano-expanded .sheet-timeline-svg {
-    height: clamp(58px, calc(100dvh - 327px), 140px);
   }
   .hand-studio .piano-expanded .hand-controls {
     padding-block: 3px;

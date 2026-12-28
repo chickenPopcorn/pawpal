@@ -154,9 +154,17 @@ On a phone, **Resume practice** above the calendar starts the current song. Expa
 Play brings the score and piano into view. The starting hand guide stays just above them.
 **Appearance** starts on System and follows your device. Choose Light or Dark to override it on this browser. You can change it on the sign-in screen, in the header, or in full screen without restarting practice.
 
-In full screen, use More on smaller screens to change the mode, hands, speed or song.
-Full screen expands the score and waterfall and starts the selected practice
-mode. Enter opens full screen and starts playback; it also resumes a paused
+**Full screen & play** starts the current practice mode in **Waterfall** the first
+time. Switch to **Sheet music** for one enlarged line of music. In Wait for me
+and Rhythm, you can play the compact keyboard below the score. Switch back to
+Waterfall for the falling notes and, in Listen on supported pieces, the 3D hands.
+
+Both views share the same position, speed, hand selection and loop. Drag the
+bottom slider to seek within the song or active loop. **More** opens the other
+practice controls. Exit returns to the studio with both views together. Opening
+full screen again uses the last view you chose until you reload the page.
+
+Enter opens full screen and starts playback. It also resumes a paused
 full-screen session. Space pauses or resumes in either view. These
 shortcuts stay inactive while editing a field. When Exit has keyboard focus, Enter or Space activates Exit. Escape returns to the page;
 playback controls remain available in either view. The finger guide always shows

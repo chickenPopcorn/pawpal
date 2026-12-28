@@ -11,7 +11,7 @@ import React, {
 } from "react";
 import { Combined, subscribeFrame } from "./hands/Combined";
 import { hasCombined } from "./hands/plan";
-import { draw, pianoKeyAt } from "./render";
+import { draw, pianoKeyAt, KEYBOARD_HEIGHT } from "./render";
 import { watchCanvasRedraws } from "./canvasRedraw";
 import { saveReloadSnapshot } from "./reloadSnapshot";
 import { noteName, type Hand, type Song } from "./song";
@@ -25,6 +25,11 @@ import type { PianoVoice } from "./pianoSound";
 import { SheetTimeline } from "./SheetTimeline";
 import { LoopBoundInput } from "./LoopBoundInput";
 import { describeWaitTarget, waitCorrection } from "./waitTarget";
+import {
+  FullscreenViews,
+  FullscreenSeek,
+  type FocusView,
+} from "./FullscreenViews";
 import { usePianoFullscreen } from "./usePianoFullscreen";
 import { usePracticeShortcuts } from "./usePracticeShortcuts";
 import { bookForSong, songsInBook } from "./books";
@@ -125,14 +130,20 @@ const shortcuts: Record<string, number> = {
   j: 71,
   k: 72,
 };
-const Piano = memo(function Piano() {
+const Piano = memo(function Piano({
+  keysOnly = false,
+}: {
+  keysOnly?: boolean;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null),
     pointers = useRef(new Map<number, number>());
   // Paint before the first frame shows, so the piano never appears blank.
   useLayoutEffect(() => {
     const element = canvas.current!;
-    return watchCanvasRedraws(element, studio.subscribe, () =>
+    const held = pointers.current;
+    const stop = watchCanvasRedraws(element, studio.subscribe, () =>
       draw(element, {
+        keysOnly,
         song: studio.song,
         notes: studio.notes,
         position: studio.position,
@@ -144,12 +155,23 @@ const Piano = memo(function Piano() {
         duet: studio.duetNotes,
       }),
     );
-  }, []);
+    return () => {
+      stop();
+      for (const pitch of held.values()) studio.virtual(pitch, false);
+      held.clear();
+    };
+  }, [keysOnly]);
   const press = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect(),
       x = (e.clientX - rect.left) / rect.width,
       y = e.clientY - rect.top;
-    const pitch = pianoKeyAt(studio.song, x, y, rect.height);
+    const height = keysOnly ? KEYBOARD_HEIGHT : rect.height;
+    const pitch = pianoKeyAt(
+      studio.song,
+      x,
+      (y / rect.height) * height,
+      height,
+    );
     if (pitch !== undefined) {
       e.currentTarget.setPointerCapture(e.pointerId);
       pointers.current.set(e.pointerId, pitch);
@@ -168,7 +190,11 @@ const Piano = memo(function Piano() {
       ref={canvas}
       className="piano"
       role="img"
-      aria-label="Piano waterfall aligned to keyboard. Lavender: right hand. Teal: left hand. Use your MIDI piano, computer shortcuts, or the on-screen keyboard."
+      aria-label={
+        keysOnly
+          ? "Playable piano keyboard"
+          : "Piano waterfall aligned to keyboard. Lavender: right hand. Teal: left hand. Use your MIDI piano, computer shortcuts, or the on-screen keyboard."
+      }
       onPointerDown={press}
       onPointerUp={release}
       onPointerCancel={release}
@@ -689,14 +715,29 @@ export function App({
   const handsSong = !page && hasCombined(piece);
   const detailsOpen = detailsSong === piece.id;
   const canShowHands = handsSong && s.mode === "listen";
-  const combined = canShowHands && useHands && failedSong !== piece;
+  const [view, setView] = useState<FocusView>("waterfall");
+  const expanded = fullscreen.expanded;
+  const scoreOnly = expanded && view === "score";
+  const waterfallOnly = expanded && view === "waterfall";
+  const combined =
+    !scoreOnly && canShowHands && useHands && failedSong !== piece;
   useSyncExternalStore(
     combined ? subscribeFrame : studio.subscribe,
     studio.snapshot,
   );
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const expanded = fullscreen.expanded;
   const stage = fullscreen.stage;
+  const chooseView = useCallback(
+    (next: FocusView) => {
+      setView(next);
+      setOptionsOpen(false);
+      if (stage.current) stage.current.scrollTop = 0;
+    },
+    [stage],
+  );
+  useEffect(() => {
+    if (!expanded) setOptionsOpen(false);
+  }, [expanded]);
   // These actions replace the focused button. Restore focus after React
   // commits the new controls so Enter and Space stay local to the widget.
   const handFocus = useRef<"moves" | "hands" | null>(null);
@@ -772,7 +813,7 @@ export function App({
     const down = (e: KeyboardEvent) => {
       if (
         (e.target as HTMLElement).closest(
-          "input,select,textarea,[contenteditable=true]",
+          "input:not(.focus-views input,.focus-seek input),select,textarea,[contenteditable=true]",
         ) ||
         e.ctrlKey ||
         e.metaKey ||
@@ -1197,6 +1238,7 @@ export function App({
               <div className="workspace">
                 <div
                   id="piano-stage"
+                  data-view={expanded ? view : undefined}
                   ref={fullscreen.stage}
                   className={`work-main ${expanded ? "piano-expanded" : playing ? "is-practicing" : ""}`}
                   role={fullscreen.expanded ? "dialog" : "region"}
@@ -1220,6 +1262,9 @@ export function App({
                           {book.title} · {songIndex + 1} of {bookSongs.length}
                         </div>
                       </div>
+                    )}
+                    {expanded && (
+                      <FullscreenViews view={view} onChange={chooseView} />
                     )}
                     {expanded && (
                       <button
@@ -1470,6 +1515,7 @@ export function App({
                     </p>
                   )}
                   <SheetTimeline
+                    hidden={waterfallOnly}
                     song={studio.written}
                     octaves={studio.octaveShift / 12}
                     position={studio.position}
@@ -1479,61 +1525,98 @@ export function App({
                     from={p.from}
                     onSeek={seek}
                   />
-                  <div className="roll">
-                    {canShowHands ? (
-                      <HandControls
-                        song={piece}
-                        enabled={combined}
-                        failed={failedSong === piece}
-                        onToggle={toggleHands}
-                        busy={busy}
-                        review={studio.moveReview}
-                        playing={playing}
-                        left={s.left}
-                        right={s.right}
-                      />
-                    ) : (
-                      <div
-                        className={
-                          correction
-                            ? "roll-caption has-correction"
-                            : "roll-caption"
-                        }
+                  {scoreOnly && studio.moveReview && (
+                    <div className="focus-review">
+                      <span>Reviewing bar {studio.moveReview.move.bar}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          studio.endMoveReview();
+                          stage.current?.focus({ preventScroll: true });
+                        }}
                       >
-                        <span aria-live="polite">
-                          {correction ??
-                            (s.mode === "listen"
-                              ? "Follow the music"
-                              : s.mode === "wait"
-                                ? "Your pace. Your next note."
-                                : "Find your rhythm")}
-                        </span>
-                        <div className="roll-actions">
-                          <span>5 seconds ahead</span>
-                          {handsSong && (
-                            <button
-                              className="watch-hands"
-                              type="button"
-                              disabled={busy}
-                              onClick={() => {
-                                handFocus.current = "hands";
-                                setUseHands(true);
-                                setFailedSong(null);
-                                studio.mode("listen");
-                              }}
-                            >
-                              Watch 3D hands
-                            </button>
-                          )}
+                        Back to {stamp(studio.moveReview.position)}
+                      </button>
+                    </div>
+                  )}
+                  {(!scoreOnly || s.mode !== "listen") && (
+                    <div className={scoreOnly ? "roll keys-only" : "roll"}>
+                      {scoreOnly ? (
+                        correction && (
+                          <div
+                            className="roll-caption has-correction"
+                            role="status"
+                          >
+                            {correction}
+                          </div>
+                        )
+                      ) : canShowHands ? (
+                        <HandControls
+                          song={piece}
+                          enabled={combined}
+                          failed={failedSong === piece}
+                          onToggle={toggleHands}
+                          busy={busy}
+                          review={studio.moveReview}
+                          playing={playing}
+                          left={s.left}
+                          right={s.right}
+                        />
+                      ) : (
+                        <div
+                          className={
+                            correction
+                              ? "roll-caption has-correction"
+                              : "roll-caption"
+                          }
+                        >
+                          <span aria-live="polite">
+                            {correction ??
+                              (s.mode === "listen"
+                                ? "Follow the music"
+                                : s.mode === "wait"
+                                  ? "Your pace. Your next note."
+                                  : "Find your rhythm")}
+                          </span>
+                          <div className="roll-actions">
+                            <span>5 seconds ahead</span>
+                            {handsSong && (
+                              <button
+                                className="watch-hands"
+                                type="button"
+                                disabled={busy}
+                                onClick={() => {
+                                  handFocus.current = "hands";
+                                  setUseHands(true);
+                                  setFailedSong(null);
+                                  studio.mode("listen");
+                                }}
+                              >
+                                Watch 3D hands
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    )}
-                    {combined ? (
-                      <Combined song={piece} onFailure={fallback} />
-                    ) : (
-                      <Piano />
-                    )}
-                  </div>
+                      )}
+                      {combined ? (
+                        <Combined song={piece} onFailure={fallback} />
+                      ) : (
+                        <Piano keysOnly={scoreOnly} />
+                      )}
+                    </div>
+                  )}
+                  {expanded && (
+                    <FullscreenSeek
+                      start={studio.loopEnabled ? studio.loopStart : 0}
+                      end={
+                        studio.loopEnabled
+                          ? studio.loopEnd
+                          : studio.song.duration
+                      }
+                      position={studio.position}
+                      onSeek={seek}
+                    />
+                  )}
                 </div>
               </div>
               <div className="settings-row">
