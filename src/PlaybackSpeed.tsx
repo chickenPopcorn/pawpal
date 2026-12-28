@@ -15,15 +15,19 @@ export const PlaybackSpeed = memo(function PlaybackSpeed({
   onChange: (speed: number) => void;
 }) {
   const percent = Math.round(speed * 100);
+  // Keep focus on the stepper at a limit. Losing focus would send a
+  // repeated Space or Enter to the studio's playback shortcuts.
+  const canSlow = percent > min;
+  const canSpeedUp = percent < max;
   return (
     <div className="speed">
       <span>Speed</span>
       <button
         type="button"
-        disabled={percent <= min}
+        aria-disabled={!canSlow}
         aria-label={`Decrease speed by ${step}%`}
         title={`Slower (−${step}%)`}
-        onClick={() => onChange((percent - step) / 100)}
+        onClick={() => canSlow && onChange((percent - step) / 100)}
       >
         −
       </button>
@@ -40,10 +44,10 @@ export const PlaybackSpeed = memo(function PlaybackSpeed({
       </select>
       <button
         type="button"
-        disabled={percent >= max}
+        aria-disabled={!canSpeedUp}
         aria-label={`Increase speed by ${step}%`}
         title={`Faster (+${step}%)`}
-        onClick={() => onChange((percent + step) / 100)}
+        onClick={() => canSpeedUp && onChange((percent + step) / 100)}
       >
         +
       </button>

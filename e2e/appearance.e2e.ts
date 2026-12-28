@@ -76,3 +76,30 @@ test("speed steps, direct choices and appearance work during full screen practic
     "dark",
   );
 });
+
+test("repeated keyboard presses stop at the speed limits without triggering playback", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const speed = page.getByRole("combobox", { name: "Playback speed" });
+  for (const [start, direction, key, limit] of [
+    ["25", "Decrease", "Space", "20"],
+    ["135", "Increase", "Enter", "140"],
+  ] as const) {
+    await speed.selectOption(start);
+    const button = page.getByRole("button", {
+      name: direction + " speed by 5%",
+    });
+    await button.focus();
+    await page.keyboard.press(key);
+    await expect(button).toBeDisabled();
+    await expect(button).toBeFocused();
+    await page.keyboard.press(key);
+    await expect(speed).toHaveValue(limit);
+    await expect(page.locator(".fullscreen-toggle")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await expect(page.locator(".play")).toContainText("Play");
+  }
+});
