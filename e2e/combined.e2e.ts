@@ -106,6 +106,13 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
       await expect(speed).toHaveValue("95");
       await expect(pad).toHaveAttribute("data-position", position!);
       await expect(picker).toBeFocused();
+      await picker.selectOption("0");
+      await page
+        .getByRole("button", { name: "Return to song", exact: true })
+        .press("Enter");
+      await expect(picker).toBeFocused();
+      await expect(speed).toHaveValue("95");
+      await expect(pad).toHaveAttribute("data-position", position!);
       await toggle.click();
       await expect(page.locator("canvas.piano")).toBeVisible();
       await toggle.click();
@@ -128,7 +135,8 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
       await page.getByRole("button", { name: "Wait for me" }).click();
       await expect(toggle).toHaveCount(0);
       await expect(page.locator("canvas.piano")).toBeVisible();
-      await page.getByRole("button", { name: "Watch 3D hands" }).click();
+      await page.getByRole("button", { name: "Watch 3D hands" }).press("Enter");
+      await expect(toggle).toBeFocused();
       await expect(pad).toBeVisible();
       await expect(toggle).toHaveAttribute("aria-pressed", "true");
       await expect(

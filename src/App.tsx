@@ -697,6 +697,25 @@ export function App({
   const [optionsOpen, setOptionsOpen] = useState(false);
   const expanded = fullscreen.expanded;
   const stage = fullscreen.stage;
+  // These actions replace the focused button. Restore focus after React
+  // commits the new controls so Enter and Space stay local to the widget.
+  const handFocus = useRef<"moves" | "hands" | null>(null);
+  const review = studio.moveReview;
+  useLayoutEffect(() => {
+    const target = handFocus.current;
+    if (!target || !canShowHands) return;
+    handFocus.current = null;
+    const picker =
+      target === "moves"
+        ? stage.current?.querySelector<HTMLSelectElement>(
+            ".move-actions select:not([disabled])",
+          )
+        : null;
+    (
+      picker ??
+      stage.current?.querySelector<HTMLButtonElement>(".combined-toggle")
+    )?.focus();
+  }, [canShowHands, review, stage]);
   const chooseSong = useCallback(
     (song: Song) => {
       if (
@@ -1497,6 +1516,7 @@ export function App({
                               type="button"
                               disabled={busy}
                               onClick={() => {
+                                handFocus.current = "hands";
                                 setUseHands(true);
                                 setFailedSong(null);
                                 studio.mode("listen");
@@ -1564,7 +1584,10 @@ export function App({
                     </p>
                     <button
                       type="button"
-                      onClick={() => studio.endMoveReview()}
+                      onClick={() => {
+                        handFocus.current = "moves";
+                        studio.endMoveReview();
+                      }}
                     >
                       Return to song
                     </button>
