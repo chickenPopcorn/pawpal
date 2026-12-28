@@ -8,6 +8,8 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Combined, subscribeFrame } from "./hands/Combined";
+import { hasCombined } from "./hands/plan";
 import { draw, pianoKeyAt } from "./render";
 import { watchCanvasRedraws } from "./canvasRedraw";
 import { saveReloadSnapshot } from "./reloadSnapshot";
@@ -576,7 +578,6 @@ export function App({
   email: string;
   onSignOut: () => void;
 }) {
-  useSyncExternalStore(studio.subscribe, studio.snapshot);
   const [connectTried, setConnectTried] = useState(false),
     [busy, setBusy] = useState(false);
   // The open Music Workbook 3 page, which takes the studio's place.
@@ -659,6 +660,16 @@ export function App({
   const s = studio.settings,
     p = studio.practice,
     playing = studio.playing;
+  const [useHands, setUseHands] = useState(true);
+  const [failedSong, setFailedSong] = useState<Song | null>(null);
+  const piece = studio.song;
+  const fallback = useCallback(() => setFailedSong(piece), [piece]);
+  const canShowHands = s.mode === "listen" && hasCombined(piece);
+  const combined = canShowHands && useHands && failedSong !== piece;
+  useSyncExternalStore(
+    combined && !page ? subscribeFrame : studio.subscribe,
+    studio.snapshot,
+  );
   const [optionsOpen, setOptionsOpen] = useState(false);
   const expanded = fullscreen.expanded;
   const stage = fullscreen.stage;
@@ -1307,10 +1318,30 @@ export function App({
                               : "Find your rhythm")}
                       </span>
                       <div className="roll-actions">
-                        <span>5 seconds ahead</span>
+                        <span>{combined ? 3 : 5} seconds ahead</span>
+                        {canShowHands && (
+                          <button
+                            type="button"
+                            className="combined-toggle"
+                            aria-pressed={combined}
+                            title="Demonstrate suggested fingering in Listen"
+                            onClick={() => {
+                              setFailedSong(null);
+                              setUseHands(!combined);
+                            }}
+                          >
+                            {failedSong === piece
+                              ? "Retry 3D hands"
+                              : "Combined hands"}
+                          </button>
+                        )}
                       </div>
                     </div>
-                    <Piano />
+                    {combined ? (
+                      <Combined song={piece} onFailure={fallback} />
+                    ) : (
+                      <Piano />
+                    )}
                   </div>
                 </div>
               </div>

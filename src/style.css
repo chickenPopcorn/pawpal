@@ -2912,3 +2912,33 @@ footer a {
     height: min(47dvh, 520px);
   }
 }
+
+.combined-piano {
+  position: relative;
+  background: #0d1224;
+  overflow: hidden;
+}
+.combined-piano canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.combined-piano canvas[aria-hidden="true"] {
+  pointer-events: none;
+}
+.combined-toggle {
+  font-size: var(--text-xs);
+  padding: 5px 10px;
+  min-height: 30px;
+}
+.combined-toggle[aria-pressed="true"] {
+  background: var(--accent);
+  color: white;
+}
+@media (max-width: 600px) {
+  .roll-actions:has(.combined-toggle) span {
+    display: none;
+  }
+}

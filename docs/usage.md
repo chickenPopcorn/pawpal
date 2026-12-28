@@ -116,6 +116,14 @@ printed. An 8vb bracket means play an octave lower. **Show guide** switches to
 the color-coded scrolling view with note names and available fingering. **Show score** returns without moving playback.
 The lesson and recital books keep the guided view.
 
+In **Listen**, _River Flows in You_ and _Summer_ also show **Combined hands**.
+The hands demonstrate suggested fingering with three seconds of upcoming
+notes. Each wrist stays in place until the next notes require a new position.
+A finger may lift before a sound ends to prepare the next key. The recorded
+playback timing stays the same. Turn off **Combined hands** to return to the
+standard waterfall. This view also returns automatically in the other
+practice modes or when 3D rendering is unavailable.
+
 The engraved view uses VexFlow with the local Bravura font. The guide stays
 available if the renderer or font fails to load. Both views use the same song
 and clock. Chord stems, rhythmic spacing, rests and beams are inferred from
