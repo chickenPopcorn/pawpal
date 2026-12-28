@@ -484,25 +484,12 @@ button.device:hover {
   overflow-wrap: anywhere;
 }
 .song[aria-pressed="true"] {
-  position: relative;
-  padding-right: 28px;
   box-shadow:
     inset 3px 0 var(--action),
     inset 0 1px 0 var(--rim),
     0 2px 3px var(--shade);
   color: var(--accent-text);
   background: var(--soft);
-}
-.song[aria-pressed="true"]::after {
-  content: "";
-  position: absolute;
-  top: calc(50% - 7px);
-  right: 13px;
-  width: 5px;
-  height: 10px;
-  border: solid currentColor;
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
 }
 .song small {
   display: block;
