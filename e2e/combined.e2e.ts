@@ -96,23 +96,10 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
         name: "3D hands",
         exact: true,
       });
-      const picker = page.getByLabel("Review fast moves at 40% speed");
+      await expect(page.locator(".hand-controls select")).toHaveCount(0);
       const speed = page.getByRole("combobox", { name: "Playback speed" });
       await page.getByRole("button", { name: "Decrease speed by 5%" }).click();
       await expect(speed).toHaveValue("95");
-      await picker.selectOption("0");
-      await expect(speed).toHaveValue("40");
-      await page.getByRole("button", { name: /Back to/ }).click();
-      await expect(speed).toHaveValue("95");
-      await expect(pad).toHaveAttribute("data-position", position!);
-      await expect(picker).toBeFocused();
-      await picker.selectOption("0");
-      await page
-        .getByRole("button", { name: "Return to song", exact: true })
-        .press("Enter");
-      await expect(picker).toBeFocused();
-      await expect(speed).toHaveValue("95");
-      await expect(pad).toHaveAttribute("data-position", position!);
       await toggle.click();
       await expect(page.locator("canvas.piano")).toBeVisible();
       await toggle.click();
@@ -128,10 +115,6 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
         "data-position",
         (await score.getAttribute("aria-valuenow"))!,
       );
-      // A temporary slow loop can be studied in both views, then restored
-      // from the score without remounting the practice session.
-      const prior = await score.getAttribute("aria-valuenow");
-      await picker.selectOption("0");
       const fullscreen = page.locator(".fullscreen-toggle");
       await fullscreen.click();
       await expect(page.locator(".play")).toHaveText("Pause");
@@ -142,7 +125,7 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
       await switchToScore.click();
       await expect(pad).toHaveCount(0);
       await expect(score).toHaveAttribute("aria-valuenow", point!);
-      await expect(speed).toHaveValue("40");
+      await expect(speed).toHaveValue("95");
       await page.getByRole("button", { name: "Show guide" }).click();
       await switchToWaterfall.click();
       await expect(pad).toHaveAttribute("data-position", point!);
@@ -150,9 +133,6 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
       await expect(
         page.getByRole("button", { name: "Show score" }),
       ).toBeVisible();
-      await page.locator(".focus-review button").click();
-      await expect(score).toHaveAttribute("aria-valuenow", prior!);
-      await expect(speed).toHaveValue("95");
       await fullscreen.click();
       await expect(pad).toBeVisible();
       await pad.dispatchEvent("webglcontextlost");

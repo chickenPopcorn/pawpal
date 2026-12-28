@@ -1307,7 +1307,13 @@ h1 {
   height: 250px;
 }
 .sheet-timeline-svg.is-seekable {
-  cursor: pointer;
+  cursor: ew-resize;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sheet-timeline-svg.is-seekable:not(.is-seeking)
+  :is(.sheet-playhead, .sheet-playhead-tip, .playhead-grip) {
+  cursor: grab;
 }
 .sheet-timeline-svg.is-seeking {
   cursor: grabbing;
@@ -2852,14 +2858,6 @@ footer a {
   min-height: 0;
   margin-top: 10px;
 }
-.focus-review {
-  margin-top: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  font-size: var(--text-sm);
-}
 @media (min-width: 1040px) {
   .piano-expanded .practice-toolbar .playback-status {
     display: flex;
@@ -3185,7 +3183,6 @@ footer a {
 /* The demonstration belongs to the keyboard. Keep its controls with it
    when the stage enters full screen or the score switches to Guide. */
 .hand-controls,
-.move-actions,
 .combined-toggle,
 .hand-details,
 .library-disclosure {
@@ -3251,36 +3248,6 @@ footer a {
   transform: translateX(12px);
   background: #15142c;
 }
-.move-actions {
-  margin-left: auto;
-  min-width: 0;
-}
-.move-actions select,
-.end-move {
-  color: #f4f3ff;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  min-height: 35px;
-  border-color: #444d6a;
-  background-color: #1b233b;
-}
-.move-actions select {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' stroke='%23edeaff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");
-  background-size: 12px;
-  max-width: 198px;
-  color-scheme: dark;
-  cursor: pointer;
-}
-.end-move {
-  color: #e1d7ff;
-  white-space: nowrap;
-  padding: 4px 10px;
-  font-variant-numeric: tabular-nums;
-}
-.move-actions :is(select, button):hover {
-  background-color: #303b5a;
-}
-.move-actions :focus-visible,
 .showing-hands button:focus-visible {
   outline-color: #d2c6ff;
   outline-width: 2px;
@@ -3411,24 +3378,13 @@ footer a {
   .hand-hint {
     display: none;
   }
-  .hand-controls :is(button, select) {
+  .hand-controls button {
     min-height: 42px;
-  }
-  .move-actions select {
-    max-width: 175px;
-  }
-  .showing-hands:has(.end-move) .move-actions {
-    flex: 1 1 auto;
-    justify-content: space-between;
   }
 }
 @container (max-width:348px) {
   .combined-toggle svg {
     display: none;
-  }
-  .move-actions select {
-    max-width: 157px;
-    font-size: 12px;
   }
   .hand-controls {
     padding: 4px 6px;
@@ -3635,15 +3591,6 @@ footer a {
     max-width: 100%;
   }
 }
-@container (max-width:460px) {
-  .showing-hands:has(.end-move) .move-actions {
-    flex-basis: 100%;
-  }
-  .showing-hands:has(.end-move) .combined-toggle {
-    display: none;
-  }
-}
-
 /* Tablet widths wrap the toolbar and need a shorter first screen. */
 @media (min-width: 701px) and (max-width: 1239px) {
   .hand-studio .work-main:not(.piano-expanded, .is-practicing) .piano {

@@ -147,3 +147,58 @@ test("Tall screens show one piano system through playback, seeking and Guide swi
   await page.locator(".play").click();
   await expect(page.locator(".play")).toContainText("Play");
 });
+
+test("the purple playhead follows a drag, turns rows in both directions and resumes only if playing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('[aria-controls="library-movies"]').click();
+  await page.locator("#library-movies .song").click();
+  await page.getByRole("button", { name: "Listen", exact: true }).click();
+  const sheet = page.locator(".sheet-timeline-svg");
+  const tip = sheet.locator(".sheet-playhead-tip");
+  const line = sheet.locator(".sheet-playhead");
+  const first = sheet.locator(".engraved-number").first();
+  const position = async () =>
+    Number(await sheet.getAttribute("aria-valuenow"));
+  await expect(first).toBeVisible();
+  await sheet.press("Home");
+  const play = page.locator(".play");
+  for (const running of [false, true]) {
+    if (running) {
+      await page.locator(".fullscreen-toggle").click();
+      await expect(play).toHaveText("Pause");
+      await page.getByRole("radio", { name: "Sheet music" }).click();
+      await expect(first).toBeVisible();
+    }
+    await sheet.scrollIntoViewIfNeeded();
+    const start = await first.textContent();
+    const bounds = (await sheet.boundingBox())!;
+    const handle = (await tip.boundingBox())!;
+    const y = handle.y + handle.height / 2;
+    await page.mouse.move(handle.x + handle.width / 2, y);
+    await page.mouse.down();
+    for (const fraction of [0.68, 0.4]) {
+      const x = bounds.x + bounds.width * fraction;
+      await page.mouse.move(x, y, { steps: 4 });
+      const marker = (await line.boundingBox())!;
+      expect(Math.abs(marker.x + marker.width / 2 - x)).toBeLessThan(2);
+    }
+    if (!running) {
+      await page.mouse.move(bounds.x + bounds.width - 2, y);
+      await expect(first).not.toHaveText(start!);
+      await page.mouse.move(bounds.x + 2, y);
+      await expect(first).toHaveText(start!);
+      await page.mouse.move(bounds.x + bounds.width * 0.62, y);
+    }
+    const paused = await position();
+    await page.mouse.up();
+    if (running) {
+      await expect.poll(position).toBeGreaterThan(paused + 0.05);
+    } else {
+      await expect(play).toHaveText("Play");
+      expect(await position()).toBe(paused);
+    }
+  }
+});

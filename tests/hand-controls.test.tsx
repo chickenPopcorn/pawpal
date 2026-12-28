@@ -3,10 +3,7 @@ import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { it, afterEach, beforeEach, expect, vi } from "vitest";
 import type { Song } from "../src/song";
-import { fastMoves } from "../src/hands/moves";
 const fake = vi.hoisted(() => ({
-  reviewMove: vi.fn(),
-  endMoveReview: vi.fn(),
   playing: false,
   subscribe: vi.fn<(update: () => void) => () => void>(),
   notes: [] as Song["notes"],
@@ -61,17 +58,7 @@ beforeEach(() => {
   box = document.createElement("div");
   document.body.append(box);
   root = createRoot(box);
-  props = {
-    song,
-    busy: false,
-    enabled: true,
-    playing: false,
-    failed: false,
-    onToggle: vi.fn(),
-    review: null,
-    left: true,
-    right: true,
-  };
+  props = { enabled: true, failed: false, onToggle: vi.fn() };
   fake.notes = song.notes;
   fake.song = song;
   fake.position = 0;
@@ -83,30 +70,13 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it("limits slow loops to enabled hands and offers a way back", async () => {
+it("keeps the 3D toggle without a separate move picker", async () => {
   await render();
-  expect(box.querySelectorAll("optgroup option")).toHaveLength(2);
-  await render({ left: false });
-  const pick = box.querySelector("select")!;
-  expect(pick.textContent).toContain("Right");
-  expect(pick.textContent).not.toContain("Left");
-  pick.value = "0";
-  pick.dispatchEvent(new Event("change", { bubbles: true }));
-  expect(fake.reviewMove).toHaveBeenCalledWith(
-    expect.objectContaining({ hand: "right" }),
-  );
-  await render({ review: { move: fastMoves(song)[1], position: 73 } });
-  expect(pick.value).toBe("0");
-  expect(box.textContent).toContain("Press Play");
-  await render({ playing: true });
-  expect(box.textContent).toContain("Repeating");
-  const back = box.querySelector<HTMLButtonElement>(".end-move")!;
-  expect(back.textContent).toContain("1:13");
-  back.click();
-  expect(fake.endMoveReview).toHaveBeenCalledOnce();
-  expect(document.activeElement).toBe(pick);
-  await render({ review: null, right: false });
   expect(box.querySelector("select")).toBeNull();
+  expect(box.querySelectorAll("button")).toHaveLength(1);
+  expect(box.querySelector("button")?.getAttribute("aria-pressed")).toBe(
+    "true",
+  );
 });
 it("offers the standard keyboard and a retry without leaving a stale picker", async () => {
   await render({ enabled: false });

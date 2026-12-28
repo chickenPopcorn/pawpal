@@ -109,26 +109,3 @@ describe("Combined motion", () => {
     );
   });
 });
-
-describe("fast move picker", () => {
-  it("finds only wide, quick changes with the correct hand, bar and bounds", async () => {
-    const { fastMoves } = await import("../src/hands/moves");
-    const input = batch([
-      event(60, 2, 1),
-      event(84, 2.25, 4),
-      event(55, 5.7, 2, "left"),
-      event(36, 5.91, 5, "left"),
-    ]);
-    const before = structuredClone(input);
-    const result = fastMoves(input);
-    expect(result).toMatchObject([
-      { hand: "right", bar: 2, time: 2.25 },
-      { hand: "left", bar: 3, time: 5.91, end: 6 },
-    ]);
-    expect(input).toEqual(before);
-    expect(fastMoves(batch([event(60, 0, 3), event(61, 0.1, 3)]))).toEqual([]);
-    expect(
-      fastMoves(batch([{ ...event(60, 0, 3), finger: undefined }])),
-    ).toEqual([]);
-  });
-});

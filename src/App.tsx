@@ -653,7 +653,6 @@ export function App({
     // Hold It!'s clicks and Ear's examples play later, from timers and
     // piano keys, which do not.
     void studio.audio.unlock().catch(() => {});
-    studio.endMoveReview();
     setPageRequest({ page });
   }, []);
   const finishPage = useCallback(
@@ -693,9 +692,10 @@ export function App({
   const fullscreen = usePianoFullscreen(() => {
     if (!studio.playing && !busy) void startPlayback();
   });
+  const [draggingPlayback, setDraggingPlayback] = useState(false);
   const s = studio.settings,
     p = studio.practice,
-    playing = studio.playing;
+    playing = studio.playing || draggingPlayback;
   const [useHands, setUseHands] = useState(
     () => !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches,
   );
@@ -704,11 +704,9 @@ export function App({
   const [failedSong, setFailedSong] = useState<Song | null>(null);
   const piece = studio.song;
   const fallback = useCallback(() => {
-    studio.endMoveReview();
     setFailedSong(piece);
   }, [piece]);
   const toggleHands = useCallback(() => {
-    studio.endMoveReview();
     setFailedSong(null);
     setUseHands(failedSong === piece || !useHands);
   }, [piece, failedSong, useHands]);
@@ -738,25 +736,14 @@ export function App({
   useEffect(() => {
     if (!expanded) setOptionsOpen(false);
   }, [expanded]);
-  // These actions replace the focused button. Restore focus after React
-  // commits the new controls so Enter and Space stay local to the widget.
-  const handFocus = useRef<"moves" | "hands" | null>(null);
-  const review = studio.moveReview;
+  const handFocus = useRef(false);
   useLayoutEffect(() => {
-    const target = handFocus.current;
-    if (!target || !canShowHands) return;
-    handFocus.current = null;
-    const picker =
-      target === "moves"
-        ? stage.current?.querySelector<HTMLSelectElement>(
-            ".move-actions select:not([disabled])",
-          )
-        : null;
-    (
-      picker ??
-      stage.current?.querySelector<HTMLButtonElement>(".combined-toggle")
-    )?.focus();
-  }, [canShowHands, review, stage]);
+    if (!handFocus.current || !canShowHands) return;
+    handFocus.current = false;
+    stage.current
+      ?.querySelector<HTMLButtonElement>(".combined-toggle")
+      ?.focus();
+  }, [canShowHands, stage]);
   const chooseSong = useCallback(
     (song: Song) => {
       if (
@@ -889,6 +876,28 @@ export function App({
       setBusy(false);
     }
   }, []);
+  // Keep the practice layout stable while the pointer owns the clock.
+  const beginScrub = useCallback(() => {
+    const resume = studio.playing;
+    const song = studio.song;
+    if (resume) {
+      setDraggingPlayback(true);
+      studio.pause();
+    }
+    return {
+      preview: (time: number) => studio.seek(time, { preview: true }),
+      finish: (cancelled: boolean) => {
+        if (studio.song === song) {
+          studio.save();
+          if (resume && !cancelled) {
+            void startPlayback().finally(() => setDraggingPlayback(false));
+            return;
+          }
+        }
+        setDraggingPlayback(false);
+      },
+    };
+  }, [startPlayback]);
   const toggle = async () => {
     if (busy) return;
     if (studio.playing) studio.pause();
@@ -1337,16 +1346,8 @@ export function App({
                       </button>
                       <button
                         className="square"
-                        aria-label={
-                          studio.moveReview
-                            ? "End fast move review"
-                            : "Loop passage"
-                        }
-                        title={
-                          studio.moveReview
-                            ? "Return to your previous speed and position"
-                            : "Loop passage"
-                        }
+                        aria-label="Loop passage"
+                        title="Loop passage"
                         aria-pressed={studio.loopEnabled}
                         onClick={() => studio.loop(!studio.loopEnabled)}
                       >
@@ -1524,21 +1525,8 @@ export function App({
                     selectedNotes={studio.notes}
                     from={p.from}
                     onSeek={seek}
+                    onScrubStart={beginScrub}
                   />
-                  {scoreOnly && studio.moveReview && (
-                    <div className="focus-review">
-                      <span>Reviewing bar {studio.moveReview.move.bar}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          studio.endMoveReview();
-                          stage.current?.focus({ preventScroll: true });
-                        }}
-                      >
-                        Back to {stamp(studio.moveReview.position)}
-                      </button>
-                    </div>
-                  )}
                   {(!scoreOnly || s.mode !== "listen") && (
                     <div className={scoreOnly ? "roll keys-only" : "roll"}>
                       {scoreOnly ? (
@@ -1552,15 +1540,9 @@ export function App({
                         )
                       ) : canShowHands ? (
                         <HandControls
-                          song={piece}
                           enabled={combined}
                           failed={failedSong === piece}
                           onToggle={toggleHands}
-                          busy={busy}
-                          review={studio.moveReview}
-                          playing={playing}
-                          left={s.left}
-                          right={s.right}
                         />
                       ) : (
                         <div
@@ -1586,7 +1568,7 @@ export function App({
                                 type="button"
                                 disabled={busy}
                                 onClick={() => {
-                                  handFocus.current = "hands";
+                                  handFocus.current = true;
                                   setUseHands(true);
                                   setFailedSong(null);
                                   studio.mode("listen");
@@ -1658,30 +1640,11 @@ export function App({
                   attempts={studio.progress.attempts}
                   best={studio.progress.best}
                 />
-                {studio.moveReview ? (
-                  <section className="panel" aria-label="Fast move review">
-                    <h2>Reviewing bar {studio.moveReview.move.bar}</h2>
-                    <p>
-                      This short loop is temporary. Your original passage and
-                      speed are saved.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handFocus.current = "moves";
-                        studio.endMoveReview();
-                      }}
-                    >
-                      Return to song
-                    </button>
-                  </section>
-                ) : (
-                  <PassagePanel
-                    song={studio.song}
-                    loopStart={studio.loopStart}
-                    loopEnd={studio.loopEnd}
-                  />
-                )}
+                <PassagePanel
+                  song={studio.song}
+                  loopStart={studio.loopStart}
+                  loopEnd={studio.loopEnd}
+                />
               </section>
             </>
           )}

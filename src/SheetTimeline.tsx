@@ -44,6 +44,10 @@ interface SheetTimelineProps {
   selectedNotes: Note[];
   from?: number;
   onSeek?: (seconds: number) => void;
+  onScrubStart?: () => {
+    preview: (time: number) => void;
+    finish: (cancelled: boolean) => void;
+  };
   /** Octaves from the written notes that the student plays: negative is lower. */
   octaves?: number;
 }
@@ -348,22 +352,30 @@ function VisibleScore({
   selectedNotes,
   from = 0,
   onSeek,
+  onScrubStart,
   octaves = 0,
 }: SheetTimelineProps & { guide: boolean; onToggleGuide: () => void }) {
   const svg = useRef<SVGSVGElement>(null);
   const clipId = useId();
   const [size, setSize] = useState({ width: 960, height: 210 });
   const [frozen, setFrozen] = useState<ScoreViewport | null>(null);
+  const [edge, setEdge] = useState<-1 | 0 | 1>(0);
   const gesture = useRef<{
     pointerId: number;
     viewport: ScoreViewport;
     startX: number;
     startY: number;
+    tapTime?: number;
+    scrub?: ReturnType<NonNullable<SheetTimelineProps["onScrubStart"]>>;
     moved: boolean;
   } | null>(null);
   useEffect(() => {
-    gesture.current = null;
     setFrozen(null);
+    setEdge(0);
+    return () => {
+      gesture.current?.scrub?.finish(true);
+      gesture.current = null;
+    };
   }, [song.id]);
   // Measure before the first frame shows, so the score never appears at the
   // placeholder size.
@@ -401,8 +413,19 @@ function VisibleScore({
     size,
     currentMeasure,
     guide,
-    !!frozen,
   );
+  // Dwell at either end to turn the page. A release after a turn keeps
+  // the newly revealed position instead of seeking across the new row.
+  useEffect(() => {
+    if (!page || !edge) return;
+    const time = edge > 0 ? page.end + 0.001 : page.start - 0.001;
+    if (time < 0 || time > song.duration) return;
+    const timer = window.setTimeout(() => {
+      const drag = gesture.current;
+      if (drag?.moved) (drag.scrub?.preview ?? onSeek)?.(time);
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [page, edge, song.duration, onSeek]);
   const printed = !!page;
   // Keep the staff scale steady as notes enter and leave the viewport.
   const bounds = useMemo(() => {
@@ -623,72 +646,81 @@ function VisibleScore({
     { length: viewport.last - viewport.first },
     (_, index) => viewport.first + index,
   );
-  const seekPointer = (
-    event: PointerEvent<SVGSVGElement>,
-    axis: ScoreViewport,
-    exactNote = false,
-  ) => {
-    if (!onSeek) return;
-    if (exactNote) {
-      const target = event.target as Element;
-      const noteId = target
-        .closest?.("[data-note-id]")
-        ?.getAttribute("data-note-id");
-      const note = noteId && song.notes.find((n) => n.id === noteId);
-      if (note) {
-        onSeek(Math.max(0, Math.min(song.duration, note.start)));
-        return;
-      }
-    }
-    const svg = event.currentTarget;
-    const matrix = svg.getScreenCTM();
+  const localX = (event: PointerEvent<SVGSVGElement>) => {
+    const element = event.currentTarget;
+    const matrix = element.getScreenCTM();
     if (!matrix) return;
-    const point = svg.createSVGPoint();
+    const point = element.createSVGPoint();
     point.x = event.clientX;
     point.y = event.clientY;
-    const local = point.matrixTransform(matrix.inverse());
+    return point.matrixTransform(matrix.inverse()).x;
+  };
+  const timeAt = (x: number, axis: ScoreViewport) => {
     if (page) {
-      onSeek(page.time(local.x));
-      return;
+      // Leave page turns to the dwell timer, including at the last barline.
+      const end = page.end === song.duration ? page.end : page.end - 0.001;
+      return Math.max(page.start, Math.min(end, page.time(x)));
     }
-    // The clef/count-in area also provides a way back to the very beginning.
-    const time =
-      axis.first === 0 && local.x <= SCORE_PREFIX
-        ? 0
-        : scoreTimeAtX(
-            local.x,
-            { ...axis, meter: score.meter },
-            score.clock,
-            score.leadInBeats,
-            song.duration,
-          );
-    onSeek(time);
+    if (axis.first === 0 && x <= SCORE_PREFIX) return 0;
+    return scoreTimeAtX(
+      x,
+      { ...axis, meter: score.meter },
+      score.clock,
+      score.leadInBeats,
+      song.duration,
+    );
   };
   const pointerDown = (event: PointerEvent<SVGSVGElement>) => {
     if (!onSeek || event.button !== 0 || gesture.current) return;
+    const x = localX(event);
+    if (x === undefined) return;
     event.preventDefault();
-    event.currentTarget.focus();
+    event.currentTarget.focus({ preventScroll: true });
+    const target = event.target as Element;
+    const noteId = target
+      .closest?.("[data-note-id]")
+      ?.getAttribute("data-note-id");
+    const note = noteId && song.notes.find((n) => n.id === noteId);
+    const grip = target.matches(
+      ".playhead-grip, .sheet-playhead, .sheet-playhead-tip",
+    );
     gesture.current = {
       pointerId: event.pointerId,
       viewport,
       startX: event.clientX,
       startY: event.clientY,
+      tapTime: grip
+        ? undefined
+        : note
+          ? Math.max(0, Math.min(song.duration, note.start))
+          : timeAt(x, viewport),
       moved: false,
     };
     setFrozen(viewport);
     event.currentTarget.setPointerCapture(event.pointerId);
-    seekPointer(event, viewport, true);
   };
   const pointerMove = (event: PointerEvent<SVGSVGElement>) => {
     const current = gesture.current;
     if (!current || current.pointerId !== event.pointerId) return;
     event.preventDefault();
-    current.moved ||=
-      Math.hypot(
-        event.clientX - current.startX,
-        event.clientY - current.startY,
-      ) > 3;
-    if (current.moved) seekPointer(event, current.viewport);
+    const x = localX(event);
+    if (x === undefined) return;
+    if (!current.moved) {
+      if (
+        Math.hypot(
+          event.clientX - current.startX,
+          event.clientY - current.startY,
+        ) <= 3
+      )
+        return;
+      current.moved = true;
+      current.scrub = onScrubStart?.();
+    }
+    const side = page ? (x <= 32 ? -1 : x >= page.width - 32 ? 1 : 0) : 0;
+    // Ignore pointer jitter at the edge after a row has turned.
+    if (side && side === edge) return;
+    setEdge(side);
+    (current.scrub?.preview ?? onSeek)?.(timeAt(x, current.viewport));
   };
   const finishPointer = (
     event: PointerEvent<SVGSVGElement>,
@@ -696,9 +728,12 @@ function VisibleScore({
   ) => {
     const current = gesture.current;
     if (!current || current.pointerId !== event.pointerId) return;
-    if (!cancelled && current.moved) seekPointer(event, current.viewport);
+    if (!cancelled && !current.moved && current.tapTime !== undefined)
+      onSeek?.(current.tapTime);
+    current.scrub?.finish(cancelled);
     gesture.current = null;
     setFrozen(null);
+    setEdge(0);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
@@ -758,7 +793,7 @@ function VisibleScore({
         </span>
         <span className="sheet-timeline-legend">
           {page ? (
-            "Click or drag to seek"
+            "Drag to seek · Hold at either edge to change rows"
           ) : (
             <>{onSeek && "Click or drag to seek · "}Played notes fade to 50%</>
           )}
@@ -954,6 +989,14 @@ function VisibleScore({
                   );
                 })}
               </g>
+              <rect
+                className="playhead-grip"
+                x={marker - 12}
+                y={28}
+                width={24}
+                height={24}
+                fill="transparent"
+              />
               <line
                 className="sheet-playhead"
                 x1={marker}

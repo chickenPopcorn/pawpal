@@ -62,18 +62,6 @@ it("keeps keyboard focus in the studio when hand actions replace their own contr
     watch.focus();
     await act(async () => watch.click());
     expect(document.activeElement).toBe(el.querySelector(".combined-toggle"));
-    const moves = el.querySelector<HTMLSelectElement>(".move-actions select")!;
-    moves.value = "0";
-    await act(async () => {
-      moves.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    const back = el.querySelector<HTMLButtonElement>(
-      '[aria-label="Fast move review"] button',
-    )!;
-    back.focus();
-    await act(async () => back.click());
-    expect(document.activeElement).toBe(moves);
-    expect(studio.moveReview).toBeNull();
     expect(studio.playing).toBe(false);
   } finally {
     await act(async () => root.unmount());

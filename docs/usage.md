@@ -125,9 +125,6 @@ playback timing stays the same. Turn off **3D hands** to return to the
 standard waterfall. This view also returns automatically in the other
 practice modes or when 3D rendering is unavailable.
 
-**Review fast moves** lists quick hand shifts by bar, hand and time. Select a
-move and press **Play** to repeat it at 40% speed. **Back to** restores your
-place, speed and original loop. Review only lists hands that are enabled.
 On a phone, open **Library & calendar** to change pieces. **Fingering & details**
 shows the starting positions and credits. With reduced motion enabled,
 the 3D demo starts off. Turn it on to watch the hands.
@@ -144,7 +141,10 @@ notes fade to 50% opacity in practice modes; Listen marks the notes as it plays
 them. Disabled hands remain visible at half opacity. Written
 rhythms and rests are preserved for the lessons; a song built from plain MIDI
 uses approximate note values derived from performed timing.
-Click a note or drag across the score to change playback position. The focused
+Click a note to jump to it, or drag the purple cursor anywhere on the score.
+Hold at either edge of an engraved row for half a second to move to the
+previous or next row. Playback resumes on release if it was running.
+An active passage loop keeps seeking inside its bounds. The focused
 score also supports Shift+arrow for a bar and Home/End. Left/Right arrow keys
 select the previous/next song in the current book and start playback,
 as do the Previous/Next buttons in full screen. Mode,
