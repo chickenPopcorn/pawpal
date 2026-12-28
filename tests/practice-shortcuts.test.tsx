@@ -556,3 +556,27 @@ describe("practice keyboard shortcuts", () => {
     expect(props.onTogglePlayback).not.toHaveBeenCalled();
   });
 });
+
+it.each(["focus-views", "focus-seek"])(
+  "keeps playback shortcuts and native arrows on %s",
+  async (name) => {
+    const props = await mount();
+    const control = document.createElement("div");
+    control.className = name;
+    const input = document.createElement("input");
+    if (name === "focus-views") {
+      control.setAttribute("role", "radiogroup");
+      input.type = "radio";
+      input.checked = true;
+    } else input.type = "range";
+    control.append(input);
+    container.append(control);
+    expect((await key(" ", {}, input)).defaultPrevented).toBe(true);
+    await key(" ", {}, input, "keyup");
+    expect(props.onTogglePlayback).toHaveBeenCalledOnce();
+    expect((await key("Enter", {}, input)).defaultPrevented).toBe(true);
+    expect(props.onEnter).toHaveBeenCalledOnce();
+    expect((await key("ArrowRight", {}, input)).defaultPrevented).toBe(false);
+    expect(props.onNextSong).not.toHaveBeenCalled();
+  },
+);

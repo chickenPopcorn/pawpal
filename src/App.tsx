@@ -1530,14 +1530,16 @@ export function App({
                   {(!scoreOnly || s.mode !== "listen") && (
                     <div className={scoreOnly ? "roll keys-only" : "roll"}>
                       {scoreOnly ? (
-                        correction && (
-                          <div
-                            className="roll-caption has-correction"
-                            role="status"
-                          >
-                            {correction}
-                          </div>
-                        )
+                        <div
+                          className={
+                            correction
+                              ? "roll-caption has-correction"
+                              : "sr-only"
+                          }
+                          role="status"
+                        >
+                          {correction}
+                        </div>
                       ) : canShowHands ? (
                         <HandControls
                           enabled={combined}
@@ -1589,6 +1591,7 @@ export function App({
                   )}
                   {expanded && (
                     <FullscreenSeek
+                      onScrubStart={beginScrub}
                       start={studio.loopEnabled ? studio.loopStart : 0}
                       end={
                         studio.loopEnabled

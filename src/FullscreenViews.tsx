@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useEffect, useRef } from "react";
 
 export type FocusView = "waterfall" | "score";
 export const FullscreenViews = memo(function FullscreenViews({
@@ -45,17 +45,38 @@ export const FullscreenViews = memo(function FullscreenViews({
 const time = (t: number) =>
   Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
 
+export type ScrubSession = {
+  preview(time: number): void;
+  finish(cancelled: boolean): void;
+};
+
 export function FullscreenSeek({
   start,
   end,
   position,
   onSeek,
+  onScrubStart,
 }: {
   start: number;
   end: number;
   position: number;
   onSeek: (seconds: number) => void;
+  onScrubStart: () => ScrubSession;
 }) {
+  const drag = useRef<{ id: number; session: ScrubSession } | null>(null);
+  useEffect(
+    () => () => {
+      drag.current?.session.finish(true);
+      drag.current = null;
+    },
+    [],
+  );
+  const finish = (id: number, cancelled: boolean) => {
+    if (drag.current?.id !== id) return;
+    const { session } = drag.current;
+    drag.current = null;
+    session.finish(cancelled);
+  };
   const current = Math.max(start, Math.min(position, end));
   const percent = (100 * (current - start)) / Math.max(0.001, end - start);
   return (
@@ -69,7 +90,19 @@ export function FullscreenSeek({
         aria-label="Playback position"
         aria-valuetext={time(current) + " of " + time(end)}
         value={current}
-        onChange={(event) => onSeek(event.currentTarget.valueAsNumber)}
+        onPointerDown={(event) => {
+          if (event.button !== 0 || drag.current) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          drag.current = { id: event.pointerId, session: onScrubStart() };
+        }}
+        onPointerUp={(event) => finish(event.pointerId, false)}
+        onPointerCancel={(event) => finish(event.pointerId, true)}
+        onLostPointerCapture={(event) => finish(event.pointerId, true)}
+        onChange={(event) => {
+          const time = event.currentTarget.valueAsNumber;
+          if (drag.current) drag.current.session.preview(time);
+          else onSeek(time);
+        }}
         style={{
           backgroundImage: `linear-gradient(to right, var(--action) ${percent}%, var(--edge) ${percent}%)`,
         }}

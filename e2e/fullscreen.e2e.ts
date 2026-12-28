@@ -154,14 +154,59 @@ test("sheet practice keeps touch keys and wait feedback usable on short screens"
   await expect(
     page.getByRole("slider", { name: "Playback position" }),
   ).toHaveValue("0.75");
+  const live = page.locator(".keys-only [role=status]");
+  await expect(live).toBeEmpty();
+  const statusNode = await live.elementHandle();
   const rect = (await keys.boundingBox())!;
   await keys.click({ position: { x: 5, y: rect.height - 6 } });
   await expect(page.locator(".has-correction")).toContainText(
     "You played C3. Try G3",
   );
+  expect(
+    await statusNode!.evaluate(
+      (node) => node.isConnected && node.textContent?.includes("Try G3"),
+    ),
+  ).toBe(true);
   await expect(keys).toBeInViewport({ ratio: 1 });
   await page.getByRole("radio", { name: "Waterfall" }).click();
   await expect(page.locator(".has-correction")).toContainText(
     "You played C3. Try G3",
   );
+});
+
+test("dragging the fullscreen slider holds the playhead at the loop end and resumes on release", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Listen", exact: true }).click();
+  await page.locator(".fullscreen-toggle").click();
+  const play = page.locator(".play");
+  await expect(play).toHaveText("Pause", { timeout: 15000 });
+  const view = page.getByRole("radio", { name: "Sheet music" });
+  await view.click();
+  await page.keyboard.press("Space");
+  await expect(play).toHaveText("Play");
+  await page.keyboard.press("Enter");
+  await expect(play).toHaveText("Pause");
+  const range = page.getByRole("slider", { name: "Playback position" });
+  const box = (await range.boundingBox())!;
+  const move = async (fraction: number) =>
+    page.mouse.move(box.x + fraction * box.width, box.y + box.height / 2);
+  await move(0.5);
+  await page.mouse.down();
+  await move(1);
+  const end = Number(await range.getAttribute("max"));
+  expect(Number(await range.inputValue())).toBeCloseTo(end, 2);
+  // Hold across multiple 20 ms transport ticks, long enough for a bad wrap.
+  await page.waitForTimeout(180);
+  expect(Number(await range.inputValue())).toBeCloseTo(end, 2);
+  await move(0.35);
+  const pos = Number(await range.inputValue());
+  expect(pos).toBeLessThan(end * 0.5);
+  await page.mouse.up();
+  await expect
+    .poll(async () => Number(await range.inputValue()))
+    .toBeGreaterThan(pos + 0.08);
+  await page.keyboard.press("Space");
+  await expect(play).toHaveText("Play");
 });

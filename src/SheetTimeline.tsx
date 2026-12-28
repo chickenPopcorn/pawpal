@@ -11,6 +11,7 @@ import {
   type PointerEvent,
 } from "react";
 import { EngravedInk, useEngraving } from "./useEngraving";
+import type { ScrubSession } from "./FullscreenViews";
 import type { Mode } from "./engine";
 import {
   noteName,
@@ -44,10 +45,7 @@ interface SheetTimelineProps {
   selectedNotes: Note[];
   from?: number;
   onSeek?: (seconds: number) => void;
-  onScrubStart?: () => {
-    preview: (time: number) => void;
-    finish: (cancelled: boolean) => void;
-  };
+  onScrubStart?: () => ScrubSession;
   /** Octaves from the written notes that the student plays: negative is lower. */
   octaves?: number;
 }
@@ -366,7 +364,7 @@ function VisibleScore({
     startX: number;
     startY: number;
     tapTime?: number;
-    scrub?: ReturnType<NonNullable<SheetTimelineProps["onScrubStart"]>>;
+    scrub?: ScrubSession;
     moved: boolean;
   } | null>(null);
   useEffect(() => {
