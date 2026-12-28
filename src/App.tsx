@@ -19,7 +19,7 @@ import type { Feedback, Mode } from "./engine";
 import { Appearance } from "./Appearance";
 import { PlaybackSpeed } from "./PlaybackSpeed";
 import { FingerGuide } from "./FingerGuide";
-import { SongLibrary } from "./SongLibrary";
+import { BookIcon, SongLibrary } from "./SongLibrary";
 import { PianoSoundControls } from "./PianoSoundControls";
 import type { PianoVoice } from "./pianoSound";
 import { SheetTimeline } from "./SheetTimeline";
@@ -38,7 +38,6 @@ import {
 } from "./session";
 import { CD_AUDIO_BUCKET, StoryPlayer } from "./story";
 import { signedInFetch } from "./supabase";
-import { SongTitle } from "./SongTitle";
 import { Workbook } from "./WorkbookScreen";
 import { ANSWER_KEYS, WORKBOOK_PAGES, readStamps, stampPage } from "./workbook";
 /**
@@ -1083,12 +1082,17 @@ export function App({
             />
           ) : (
             <>
-              <div className="song-head">
+              <div className="song-head piece-head">
                 <div>
-                  {!handsSong && <div className="kicker">{book.title}</div>}
-                  <h1>
-                    <SongTitle title={studio.song.title} />
-                  </h1>
+                  <div className="piece-heading">
+                    <h1>{studio.song.title}</h1>
+                    {!handsSong && (
+                      <span className="piece-book">
+                        <BookIcon book={book.id} />
+                        {book.title}
+                      </span>
+                    )}
+                  </div>
                   <p hidden={handsSong && !detailsOpen}>
                     {studio.song.source ? (
                       <>
@@ -1136,6 +1140,19 @@ export function App({
                       onClick={() => void downloadMidi(studio.song)}
                       aria-label={`Download MIDI for ${studio.song.title}`}
                     >
+                      <svg
+                        aria-hidden="true"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+                      </svg>
                       Download MIDI
                     </button>
                   )}
@@ -1178,7 +1195,7 @@ export function App({
                         title={studio.song.title}
                       >
                         <strong className="fullscreen-song-title">
-                          <SongTitle title={studio.song.title} />
+                          {studio.song.title}
                         </strong>
                         <div className="fullscreen-book">
                           {book.title} · {songIndex + 1} of {bookSongs.length}
@@ -1228,14 +1245,31 @@ export function App({
                         </svg>
                       </button>
                       <button
-                        className="primary play"
+                        className="play"
                         disabled={busy || studio.outputChanging}
                         aria-busy={busy || studio.outputChanging}
                         title={playing ? "Pause (Space)" : "Play (Space)"}
                         aria-keyshortcuts="Space"
                         onClick={() => void toggle()}
                       >
-                        {busy ? "Loading…" : playing ? "Ⅱ Pause" : "▷ Play"}
+                        {!busy && (
+                          <svg
+                            aria-hidden="true"
+                            width="16"
+                            height="16"
+                            viewBox="0 0 24 24"
+                            fill="currentColor"
+                          >
+                            <path
+                              d={
+                                playing
+                                  ? "M5 4h5v16H5zm9 0h5v16h-5z"
+                                  : "M6 3.9a1.1 1.1 0 0 1 1.7-.93l13 8.1a1.1 1.1 0 0 1 0 1.86l-13 8.1A1.1 1.1 0 0 1 6 20.1z"
+                              }
+                            />
+                          </svg>
+                        )}
+                        {busy ? "Loading…" : playing ? "Pause" : "Play"}
                       </button>
                       <button
                         className="square"
@@ -1329,9 +1363,25 @@ export function App({
                         }
                         onClick={() => void fullscreen.toggle()}
                       >
-                        <span aria-hidden="true">
-                          {fullscreen.expanded ? "↙" : "⛶"}
-                        </span>
+                        <svg
+                          aria-hidden="true"
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          fill="none"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path
+                            d={
+                              expanded
+                                ? "M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6"
+                                : "M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6"
+                            }
+                          />
+                        </svg>
                         {!expanded &&
                           (playing ? "Full screen" : "Full screen & play")}
                         {expanded && (

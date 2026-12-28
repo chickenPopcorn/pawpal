@@ -22,7 +22,7 @@ const bookPaths = {
   workbook: "m3 21 1-5L17 3l4 4L8 20Zm11-15 4 4M4 16l4 4",
 };
 
-function BookIcon({ book }: { book: SongBook | "workbook" }) {
+export function BookIcon({ book }: { book: SongBook | "workbook" }) {
   return (
     <svg
       className="library-section-icon"
