@@ -1,3 +1,4 @@
+import { HandControls } from "./hands/HandControls";
 import React, {
   memo,
   useCallback,
@@ -516,9 +517,11 @@ const PracticeReview = memo(function PracticeReview({
 });
 const KeyboardHelp = memo(function KeyboardHelp({
   shift,
+  compact = false,
 }: {
   /** Semitones the keys move with the student part, as with Duet on. */
   shift: number;
+  compact?: boolean;
 }) {
   const [showKeys, setShowKeys] = useState(false);
   return (
@@ -526,7 +529,18 @@ const KeyboardHelp = memo(function KeyboardHelp({
       className="keyboard-help"
       onToggle={(e) => setShowKeys(e.currentTarget.open)}
     >
-      <summary>Play with computer keys or tap the piano</summary>
+      <summary>
+        {compact ? (
+          <>
+            <span className="wide-help">
+              Play with computer keys or tap the piano
+            </span>
+            <span className="small-help">Keys &amp; touch</span>
+          </>
+        ) : (
+          "Play with computer keys or tap the piano"
+        )}
+      </summary>
       <p>
         Left hand: Z X C V B N M · Right hand: A W S E D F T G Y H U J K. You
         can also click the piano keys. These are practice inputs; your USB piano
@@ -614,11 +628,8 @@ export function App({
     // Hold It!'s clicks and Ear's examples play later, from timers and
     // piano keys, which do not.
     void studio.audio.unlock().catch(() => {});
+    studio.endMoveReview();
     setPageRequest({ page });
-  }, []);
-  const chooseSong = useCallback((song: Song) => {
-    setPageRequest(null);
-    selectSong(song);
   }, []);
   const finishPage = useCallback(
     (page: number) => {
@@ -660,19 +671,51 @@ export function App({
   const s = studio.settings,
     p = studio.practice,
     playing = studio.playing;
-  const [useHands, setUseHands] = useState(true);
+  const [useHands, setUseHands] = useState(
+    () => !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches,
+  );
+  const [detailsSong, setDetailsSong] = useState<string | null>(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [failedSong, setFailedSong] = useState<Song | null>(null);
   const piece = studio.song;
-  const fallback = useCallback(() => setFailedSong(piece), [piece]);
-  const canShowHands = s.mode === "listen" && hasCombined(piece);
+  const fallback = useCallback(() => {
+    studio.endMoveReview();
+    setFailedSong(piece);
+  }, [piece]);
+  const toggleHands = useCallback(() => {
+    studio.endMoveReview();
+    setFailedSong(null);
+    setUseHands(failedSong === piece || !useHands);
+  }, [piece, failedSong, useHands]);
+  const handsSong = !page && hasCombined(piece);
+  const detailsOpen = detailsSong === piece.id;
+  const canShowHands = handsSong && s.mode === "listen";
   const combined = canShowHands && useHands && failedSong !== piece;
   useSyncExternalStore(
-    combined && !page ? subscribeFrame : studio.subscribe,
+    combined ? subscribeFrame : studio.subscribe,
     studio.snapshot,
   );
   const [optionsOpen, setOptionsOpen] = useState(false);
   const expanded = fullscreen.expanded;
   const stage = fullscreen.stage;
+  const chooseSong = useCallback(
+    (song: Song) => {
+      if (
+        hasCombined(song) &&
+        window.matchMedia?.("(max-width: 700px)")?.matches
+      ) {
+        requestAnimationFrame(() => {
+          stage.current?.focus({ preventScroll: true });
+          stage.current?.scrollIntoView({ block: "start" });
+        });
+      }
+      setLibraryOpen(false);
+      setPageRequest(null);
+      selectSong(song);
+    },
+    [stage],
+  );
+
   useLayoutEffect(() => {
     if (!page && returningToSong.current) {
       returningToSong.current = false;
@@ -684,9 +727,13 @@ export function App({
   }, [page, stage]);
   useLayoutEffect(() => {
     // Keep the setup guide available above the stage. Only move on entry to play.
-    if (playing && !expanded && !page)
+    if (playing && !expanded && !page) {
+      const box = stage.current?.getBoundingClientRect();
+      if (handsSong && box && box.top >= 0 && box.bottom <= window.innerHeight)
+        return;
       stage.current?.scrollIntoView({ block: "start", behavior: "instant" });
-  }, [playing, expanded, page, stage]);
+    }
+  }, [playing, expanded, page, stage, handsSong]);
   const connected = studio.midi.status === "connected",
     connecting = studio.midi.status === "opening",
     selectedDevice = studio.midi.devices.find(
@@ -822,7 +869,7 @@ export function App({
     [practiceRevision, today],
   );
   return (
-    <div className="app">
+    <div className={handsSong ? "app hand-studio" : "app"}>
       <header className="top">
         <a className="brand" href="./" aria-label="Paw Pal home">
           <img
@@ -925,28 +972,61 @@ export function App({
       )}
       {!page && (
         <>
-          <div className="mobile-resume">
-            <span>
-              <strong>{studio.song.title}</strong>
-              <small>
-                {Math.floor((practiceTotals.get(today) ?? 0) / 60)} of{" "}
-                {s.dailyGoalMinutes} minutes today
-              </small>
-            </span>
-            <button
-              type="button"
-              className="primary"
-              disabled={busy || studio.outputChanging}
-              onClick={() => void toggle()}
-            >
-              {playing ? "Pause practice" : "Resume practice"}
-            </button>
-          </div>
-          <KeyboardHelp shift={studio.octaveShift} />
+          {handsSong ? (
+            <div className="mobile-tools">
+              <button
+                type="button"
+                className="library-disclosure"
+                aria-expanded={libraryOpen}
+                aria-controls="studio-library"
+                onClick={() => setLibraryOpen((v) => !v)}
+              >
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 20 20"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path d="M3 3v14m4-14v14m4-14v14m3-13 3 13" />
+                </svg>
+                Library &amp; calendar <span aria-hidden="true" />
+              </button>
+              <KeyboardHelp compact shift={studio.octaveShift} />
+            </div>
+          ) : (
+            <div className="mobile-resume">
+              <span>
+                <strong>{studio.song.title}</strong>
+                <small>
+                  {Math.floor((practiceTotals.get(today) ?? 0) / 60)} of{" "}
+                  {s.dailyGoalMinutes} minutes today
+                </small>
+              </span>
+              <button
+                type="button"
+                className="primary"
+                disabled={busy || studio.outputChanging}
+                onClick={() => void toggle()}
+              >
+                {playing ? "Pause practice" : "Resume practice"}
+              </button>
+            </div>
+          )}
+          {!handsSong && <KeyboardHelp shift={studio.octaveShift} />}
         </>
       )}
       <div className="body">
-        <aside className="sidebar" ref={library}>
+        <aside
+          className={
+            handsSong && !libraryOpen ? "sidebar folded-library" : "sidebar"
+          }
+          id="studio-library"
+          ref={library}
+        >
           <PracticeCalendar
             totals={practiceTotals}
             today={today}
@@ -1004,11 +1084,11 @@ export function App({
             <>
               <div className="song-head">
                 <div>
-                  <div className="kicker">{book.title}</div>
+                  {!handsSong && <div className="kicker">{book.title}</div>}
                   <h1>
                     <SongTitle title={studio.song.title} />
                   </h1>
-                  <p>
+                  <p hidden={handsSong && !detailsOpen}>
                     {studio.song.source ? (
                       <>
                         {studio.song.source.composer} ·{" "}
@@ -1033,6 +1113,20 @@ export function App({
                   </p>
                 </div>
                 <div className="song-tools">
+                  {handsSong && (
+                    <button
+                      className="hand-details"
+                      type="button"
+                      aria-expanded={detailsOpen}
+                      aria-controls="hand-setup"
+                      onClick={() =>
+                        setDetailsSong(detailsOpen ? null : piece.id)
+                      }
+                    >
+                      Fingering &amp; details
+                      <span aria-hidden="true" />
+                    </button>
+                  )}
                   <StoryButton song={studio.song} />
                   {studio.song.library?.midi && (
                     <button
@@ -1056,7 +1150,13 @@ export function App({
                   {cloud.error}
                 </p>
               )}
-              <FingerGuide song={studio.song} left={s.left} right={s.right} />
+              {handsSong ? (
+                <div id="hand-setup" hidden={!detailsOpen}>
+                  <FingerGuide song={piece} left={s.left} right={s.right} />
+                </div>
+              ) : (
+                <FingerGuide song={piece} left={s.left} right={s.right} />
+              )}
               <div className="workspace">
                 <div
                   id="piano-stage"
@@ -1138,8 +1238,16 @@ export function App({
                       </button>
                       <button
                         className="square"
-                        aria-label="Loop passage"
-                        title="Loop passage"
+                        aria-label={
+                          studio.moveReview
+                            ? "End fast move review"
+                            : "Loop passage"
+                        }
+                        title={
+                          studio.moveReview
+                            ? "Return to your previous speed and position"
+                            : "Loop passage"
+                        }
                         aria-pressed={studio.loopEnabled}
                         onClick={() => studio.loop(!studio.loopEnabled)}
                       >
@@ -1302,41 +1410,53 @@ export function App({
                     onSeek={seek}
                   />
                   <div className="roll">
-                    <div
-                      className={
-                        correction
-                          ? "roll-caption has-correction"
-                          : "roll-caption"
-                      }
-                    >
-                      <span aria-live="polite">
-                        {correction ??
-                          (s.mode === "listen"
-                            ? "Follow the music"
-                            : s.mode === "wait"
-                              ? "Your pace. Your next note."
-                              : "Find your rhythm")}
-                      </span>
-                      <div className="roll-actions">
-                        <span>{combined ? 3 : 5} seconds ahead</span>
-                        {canShowHands && (
-                          <button
-                            type="button"
-                            className="combined-toggle"
-                            aria-pressed={combined}
-                            title="Demonstrate suggested fingering in Listen"
-                            onClick={() => {
-                              setFailedSong(null);
-                              setUseHands(!combined);
-                            }}
-                          >
-                            {failedSong === piece
-                              ? "Retry 3D hands"
-                              : "Combined hands"}
-                          </button>
-                        )}
+                    {canShowHands ? (
+                      <HandControls
+                        song={piece}
+                        enabled={combined}
+                        failed={failedSong === piece}
+                        onToggle={toggleHands}
+                        busy={busy}
+                        review={studio.moveReview}
+                        playing={playing}
+                        left={s.left}
+                        right={s.right}
+                      />
+                    ) : (
+                      <div
+                        className={
+                          correction
+                            ? "roll-caption has-correction"
+                            : "roll-caption"
+                        }
+                      >
+                        <span aria-live="polite">
+                          {correction ??
+                            (s.mode === "listen"
+                              ? "Follow the music"
+                              : s.mode === "wait"
+                                ? "Your pace. Your next note."
+                                : "Find your rhythm")}
+                        </span>
+                        <div className="roll-actions">
+                          <span>5 seconds ahead</span>
+                          {handsSong && (
+                            <button
+                              className="watch-hands"
+                              type="button"
+                              disabled={busy}
+                              onClick={() => {
+                                setUseHands(true);
+                                setFailedSong(null);
+                                studio.mode("listen");
+                              }}
+                            >
+                              Watch 3D hands
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
+                    )}
                     {combined ? (
                       <Combined song={piece} onFailure={fallback} />
                     ) : (
@@ -1384,11 +1504,27 @@ export function App({
                   attempts={studio.progress.attempts}
                   best={studio.progress.best}
                 />
-                <PassagePanel
-                  song={studio.song}
-                  loopStart={studio.loopStart}
-                  loopEnd={studio.loopEnd}
-                />
+                {studio.moveReview ? (
+                  <section className="panel" aria-label="Fast move review">
+                    <h2>Reviewing bar {studio.moveReview.move.bar}</h2>
+                    <p>
+                      This short loop is temporary. Your original passage and
+                      speed are saved.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => studio.endMoveReview()}
+                    >
+                      Return to song
+                    </button>
+                  </section>
+                ) : (
+                  <PassagePanel
+                    song={studio.song}
+                    loopStart={studio.loopStart}
+                    loopEnd={studio.loopEnd}
+                  />
+                )}
               </section>
             </>
           )}

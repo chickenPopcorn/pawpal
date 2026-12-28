@@ -5,6 +5,15 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
   test(
     "Combined hands share the score clock and fall back for " + id,
     async ({ page }) => {
+      const graphicsErrors: string[] = [];
+      page.on("console", (m) => {
+        if (
+          /GL_INVALID|INVALID_VALUE|INVALID_OPERATION|texSubImage/i.test(
+            m.text(),
+          )
+        )
+          graphicsErrors.push(m.text());
+      });
       const headers = { "access-control-allow-origin": "*" };
       const entry = {
         id,
@@ -37,15 +46,15 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
                   name: hand,
                   count: 2,
                 })),
-                notes: [48, 70, 49, 72].map((pitch, i) => ({
+                notes: [48, 70, 49, 96].map((pitch, i) => ({
                   id: "key" + i,
                   pitch,
                   velocity: 0.6,
                   track: i % 2,
                   channel: i % 2,
-                  start: i * 0.5,
-                  end: i * 0.5 + 0.4,
-                  soundEnd: i * 0.5 + 0.4,
+                  start: i * 0.25,
+                  end: i * 0.25 + 0.4,
+                  soundEnd: i * 0.25 + 0.4,
                   finger: i < 2 ? 3 : 2,
                   fingerHand: i % 2 ? "right" : "left",
                 })),
@@ -60,6 +69,22 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
       await page.getByRole("button", { name: "Listen" }).click();
       const pad = page.locator(".combined-piano [data-position]");
       await expect(pad).toBeVisible();
+      for (const [width, height] of [
+        [390, 844],
+        [1280, 720],
+      ]) {
+        await page.setViewportSize({ width, height });
+        await expect
+          .poll(() =>
+            pad.evaluate((c) =>
+              Math.abs((c as HTMLCanvasElement).width - c.clientWidth),
+            ),
+          )
+          .toBeLessThanOrEqual(1);
+        await expect(pad).toBeInViewport({ ratio: 0.98 });
+        await expect(page.locator(".play")).toBeInViewport();
+      }
+      expect(graphicsErrors).toEqual([]);
       const score = page.locator(".sheet-timeline-svg");
       await score.press("ArrowRight");
       await expect
@@ -67,7 +92,20 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
         .toBeGreaterThan(0);
       const position = await score.getAttribute("aria-valuenow");
       await expect(pad).toHaveAttribute("data-position", position!);
-      const toggle = page.getByRole("button", { name: "Combined hands" });
+      const toggle = page.getByRole("button", {
+        name: "3D hands",
+        exact: true,
+      });
+      const picker = page.getByLabel("Review fast moves at 40% speed");
+      const speed = page.getByRole("combobox", { name: "Playback speed" });
+      await page.getByRole("button", { name: "Decrease speed by 5%" }).click();
+      await expect(speed).toHaveValue("95");
+      await picker.selectOption("0");
+      await expect(speed).toHaveValue("40");
+      await page.getByRole("button", { name: /Back to/ }).click();
+      await expect(speed).toHaveValue("95");
+      await expect(pad).toHaveAttribute("data-position", position!);
+      await expect(picker).toBeFocused();
       await toggle.click();
       await expect(page.locator("canvas.piano")).toBeVisible();
       await toggle.click();
@@ -90,6 +128,12 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
       await page.getByRole("button", { name: "Wait for me" }).click();
       await expect(toggle).toHaveCount(0);
       await expect(page.locator("canvas.piano")).toBeVisible();
+      await page.getByRole("button", { name: "Watch 3D hands" }).click();
+      await expect(pad).toBeVisible();
+      await expect(toggle).toHaveAttribute("aria-pressed", "true");
+      await expect(
+        page.getByRole("button", { name: "Listen" }),
+      ).toHaveAttribute("aria-pressed", "true");
     },
   );
 }

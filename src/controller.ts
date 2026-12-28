@@ -1,3 +1,4 @@
+import type { FastMove } from "./hands/moves";
 import {
   Practice,
   Transport,
@@ -492,11 +493,55 @@ export class Studio {
     this.midi.dispose();
     this.unwatchPractice();
   }
+  // Review is temporary. Keep the original passage and speed in local and
+  // cloud storage even if the user closes the tab in the middle of a loop.
+  moveReview: {
+    move: FastMove;
+    position: number;
+    speed: number;
+    start: number;
+    end: number;
+    enabled: boolean;
+  } | null = null;
+  reviewMove(move: FastMove) {
+    if (this.settings.mode !== "listen") return;
+    this.pause();
+    const saved = this.moveReview ?? {
+      position: this.position,
+      speed: this.settings.speed,
+      start: this.loopStart,
+      end: this.loopEnd,
+      enabled: this.loopEnabled,
+    };
+    this.moveReview = { ...saved, move };
+    this.loopStart = move.start;
+    this.loopEnd = move.end;
+    this.loopEnabled = true;
+    this.syncLoop();
+    this.speed(0.4);
+    this.seek(move.start);
+  }
+  endMoveReview() {
+    const saved = this.moveReview;
+    if (!saved) return;
+    this.pause();
+    this.loopStart = saved.start;
+    this.loopEnd = saved.end;
+    this.loopEnabled = saved.enabled;
+    this.syncLoop();
+    this.settings.speed = saved.speed;
+    this.transport.setSpeed(saved.speed, this.audio.now());
+    this.moveReview = null;
+    this.seek(saved.position);
+  }
   persist() {
-    if (!write("settings", this.settings))
+    const settings = this.moveReview
+      ? { ...this.settings, speed: this.moveReview.speed }
+      : this.settings;
+    if (!write("settings", settings))
       this.storageNotice =
         "Browser storage is full or blocked. Changes will last for this session.";
-    this.sync?.settings(this.settings);
+    this.sync?.settings(settings);
   }
   /** `loaded`: this save is made as the song opens, before any practice. */
   save(loaded = false) {
@@ -504,6 +549,7 @@ export class Studio {
     // not changed.
     if (!this.practiceLog.commit())
       this.storageNotice = "Practice time could not be saved in this browser.";
+    if (this.moveReview) return;
     const next: Progress = {
       ...this.progress,
       beat: savedBeat(this.clock.at(this.position)),
@@ -533,6 +579,7 @@ export class Studio {
     this.sync?.progress(this.song.id, this.progress, loaded);
   }
   load(song: Song) {
+    this.endMoveReview();
     this.narration?.stop();
     this.cancelPlaybackPreparation();
     if (this.transport.playing) this.pause();
@@ -588,18 +635,21 @@ export class Studio {
     this.emit();
   }
   mode(mode: Mode) {
+    this.endMoveReview();
     this.pause();
     this.settings.mode = mode;
     this.rebuild();
   }
   /** Each hand turns on and off on its own; both may be off. */
   hand(hand: "left" | "right") {
+    this.endMoveReview();
     this.pause();
     this.settings[hand] = !this.settings[hand];
     this.rebuild();
   }
   /** The teacher duet turns on and off; the student part moves with it. */
   duet() {
+    this.endMoveReview();
     this.pause();
     this.settings.duet = !this.settings.duet;
     this.song = this.practiced();
@@ -635,6 +685,7 @@ export class Studio {
     };
   }
   assign(track: number, hand: Hand) {
+    this.endMoveReview();
     this.pause();
     // Replace rather than mutate, so views can memoize on the song's identity.
     this.written = {
@@ -905,6 +956,10 @@ export class Studio {
     else this.transport.loop = null;
   }
   loop(enabled: boolean) {
+    if (this.moveReview) {
+      this.endMoveReview();
+      return;
+    }
     // The new scope may need recordings that the previous loop did not load.
     const resume = this.playing || this.playbackPending;
     if (resume) this.pause();
@@ -914,6 +969,7 @@ export class Studio {
     if (resume) void this.play();
   }
   bounds(start: number, end: number) {
+    this.endMoveReview();
     const resume = this.loopEnabled && (this.playing || this.playbackPending);
     if (resume) this.pause();
     this.loopStart = Math.max(0, Math.min(this.song.duration - 0.2, start));

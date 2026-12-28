@@ -118,6 +118,9 @@ export function Combined({
         onLostPointerCapture={release}
       />
       <canvas ref={top} aria-hidden="true" />
+      <span className="hand-loading" role="status">
+        Preparing 3D hands…
+      </span>
     </div>
   );
 }

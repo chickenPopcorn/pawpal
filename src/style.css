@@ -2928,17 +2928,574 @@ footer a {
 .combined-piano canvas[aria-hidden="true"] {
   pointer-events: none;
 }
-.combined-toggle {
+.hand-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #d8dbef;
+  pointer-events: none;
+}
+.combined-piano canvas[data-position] ~ .hand-loading {
+  display: none;
+}
+@container (max-width:615px) {
+  .hand-controls .hand-hint[role="status"] {
+    display: inline;
+  }
+}
+/* The demonstration belongs to the keyboard. Keep its controls with it
+   when the stage enters full screen or the score switches to Guide. */
+.hand-controls,
+.move-actions,
+.combined-toggle,
+.hand-details,
+.library-disclosure {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.hand-controls {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 7px 14px;
+  background: var(--panel);
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-sm);
+}
+.hand-controls.showing-hands {
+  background: #0b1021;
+  color: #fff;
+  border-color: #283048;
+}
+.hand-hint {
+  color: var(--muted);
   font-size: var(--text-xs);
-  padding: 5px 10px;
-  min-height: 30px;
 }
-.combined-toggle[aria-pressed="true"] {
-  background: var(--accent);
-  color: white;
+.showing-hands .hand-hint {
+  color: #bbc4de;
 }
-@media (max-width: 600px) {
-  .roll-actions:has(.combined-toggle) span {
+.combined-toggle {
+  padding: 0 4px;
+  background: transparent;
+  border: 0;
+  min-height: 35px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.combined-toggle:hover {
+  background: #7254cf18;
+}
+.showing-hands .combined-toggle:hover {
+  background: #252c44;
+}
+.hands-switch {
+  width: 30px;
+  height: 18px;
+  background: #747487;
+  border-radius: 18px;
+  padding: 3px;
+}
+.hands-switch::before {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: white;
+}
+.showing-hands .hands-switch {
+  background: #b6a1ff;
+}
+.showing-hands .hands-switch::before {
+  transform: translateX(12px);
+  background: #15142c;
+}
+.move-actions {
+  margin-left: auto;
+  min-width: 0;
+}
+.move-actions select,
+.end-move {
+  color: #f4f3ff;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  min-height: 35px;
+  border-color: #444d6a;
+  background-color: #1b233b;
+}
+.move-actions select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' stroke='%23edeaff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");
+  background-size: 12px;
+  max-width: 198px;
+  color-scheme: dark;
+  cursor: pointer;
+}
+.end-move {
+  color: #e1d7ff;
+  white-space: nowrap;
+  padding: 4px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.move-actions :is(select, button):hover {
+  background-color: #303b5a;
+}
+.move-actions :focus-visible,
+.showing-hands button:focus-visible {
+  outline-color: #d2c6ff;
+  outline-width: 2px;
+  outline-offset: 2px;
+}
+.library-disclosure {
+  display: none;
+}
+.hand-details,
+.library-disclosure {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+:is(.hand-details, .library-disclosure) span {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.6px 1.6px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+:is(.hand-details, .library-disclosure)[aria-expanded="true"] span {
+  transform: translateY(2px) rotate(225deg);
+}
+.hand-studio {
+  --demo-piano: clamp(202px, calc(78dvh - 354px), 470px);
+  --demo-sheet: clamp(148px, 22dvh, 278px);
+}
+.hand-studio .song-head {
+  align-items: center;
+  margin-bottom: 0;
+}
+.hand-studio .song-tools {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.hand-studio h1 {
+  font-size: clamp(24px, 2vw, 32px);
+  margin: 0;
+}
+.hand-studio .song-head p {
+  margin-top: 10px;
+}
+.hand-studio #hand-setup,
+.hand-studio .workspace {
+  margin-top: 16px;
+}
+.hand-studio .sheet-timeline-header {
+  padding: 7px 14px;
+}
+.hand-studio .hands button:disabled:has(.duet) {
+  display: none;
+}
+.hand-studio .sheet-timeline-legend {
+  display: none;
+}
+.hand-studio .sheet-timeline-progress {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.hand-studio
+  .work-main:not(.piano-expanded, .is-practicing)
+  .sheet-timeline-svg {
+  height: var(--demo-sheet);
+}
+.hand-studio .work-main:not(.piano-expanded, .is-practicing) .piano {
+  height: var(--demo-piano);
+}
+.hand-studio .roll {
+  container-type: inline-size;
+}
+.hand-studio .work-main:not(.piano-expanded) .practice-toolbar {
+  gap: 8px;
+}
+@media (min-width: 701px) {
+  .app.hand-studio {
+    margin-block: 10px;
+  }
+  .hand-studio .top {
+    min-height: 62px;
+    padding: 10px 20px;
+  }
+  .hand-studio .keyboard-help {
+    padding-block: 5px;
+  }
+  .hand-studio main {
+    padding: 16px 20px 24px;
+  }
+  .hand-studio .sidebar {
+    padding-top: 18px;
+  }
+  .hand-studio .practice-toolbar .hands button,
+  .hand-studio .practice-toolbar .tabs button {
+    padding-inline: 9px;
+  }
+}
+/* Keep the 5% stepper, percentage and fullscreen action together. The
+   selector retains its Playback speed accessible name at compact widths. */
+@media (max-width: 1320px) {
+  .hand-studio .work-main:not(.piano-expanded) .speed > span:first-child {
     display: none;
+  }
+}
+@media (min-width: 951px) and (max-width: 1380px) {
+  .hand-studio .body {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+  .hand-studio
+    .work-main:not(.piano-expanded)
+    .practice-toolbar
+    :is(.tabs, .hands)
+    button {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 1150px) {
+  .hand-studio .song-head {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+}
+@media (min-width: 1240px) and (min-height: 1040px) {
+  .hand-studio {
+    --tall-piano: clamp(286px, calc(63dvh - 354px), 480px);
+    --tall-sheet: clamp(375px, 37dvh, 480px);
+  }
+  .hand-studio
+    .work-main:not(.piano-expanded, .is-practicing)
+    .engraved
+    .sheet-timeline-svg {
+    height: var(--tall-sheet);
+  }
+  .hand-studio .work-main:not(.piano-expanded, .is-practicing) .piano {
+    height: var(--tall-piano);
+  }
+}
+@container (max-width:615px) {
+  .hand-controls {
+    padding: 4px 8px;
+    gap: 4px 8px;
+  }
+  .hand-hint {
+    display: none;
+  }
+  .hand-controls :is(button, select) {
+    min-height: 42px;
+  }
+  .move-actions select {
+    max-width: 175px;
+  }
+  .showing-hands:has(.end-move) .move-actions {
+    flex: 1 1 auto;
+    justify-content: space-between;
+  }
+}
+@container (max-width:348px) {
+  .combined-toggle svg {
+    display: none;
+  }
+  .move-actions select {
+    max-width: 157px;
+    font-size: 12px;
+  }
+  .hand-controls {
+    padding: 4px 6px;
+    gap: 4px;
+  }
+}
+@media (max-height: 480px) {
+  .hand-studio .work-main.piano-expanded .roll {
+    min-height: 170px;
+  }
+  .hand-studio .piano-expanded .fullscreen-book {
+    display: none;
+  }
+  .hand-studio .piano-expanded .fullscreen-song-title {
+    font-size: 17px;
+  }
+  .hand-studio .piano-expanded .sheet-timeline-header {
+    padding-block: 3px;
+  }
+  .hand-studio .work-main.piano-expanded .sheet-timeline-svg {
+    height: clamp(58px, calc(100dvh - 327px), 140px);
+  }
+  .hand-studio .piano-expanded .hand-controls {
+    padding-block: 3px;
+  }
+  .hand-studio .piano-expanded .hand-hint {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .hand-studio .library-disclosure {
+    display: flex;
+    margin: 0;
+    min-height: 42px;
+    padding: 6px 10px;
+  }
+  .hand-studio .sidebar.folded-library {
+    display: none;
+  }
+  .hand-studio main {
+    padding: 10px 12px;
+  }
+  .hand-studio .song-tools {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .hand-studio .hand-details,
+  .hand-studio .song-midi-download {
+    min-height: 40px;
+    font-size: 12px;
+  }
+
+  .hand-studio .sheet-timeline-header {
+    padding: 4px 9px;
+    gap: 5px;
+  }
+  .hand-studio .sheet-timeline-header strong {
+    font-size: 13px;
+  }
+  .hand-studio
+    .work-main:not(.piano-expanded)
+    .practice-toolbar
+    :is(.tabs, .hands)
+    button {
+    padding-inline: 8px;
+  }
+  .hand-studio .work-main:not(.piano-expanded, .is-practicing) .piano {
+    height: clamp(176px, calc(82dvh - 495px), 275px);
+  }
+  .hand-studio
+    .work-main:not(.piano-expanded, .is-practicing)
+    .sheet-timeline-svg {
+    height: clamp(125px, 18dvh, 172px);
+  }
+}
+
+.hand-studio .small-help {
+  display: none;
+}
+.watch-hands {
+  font-size: var(--text-sm);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+@media (min-width: 1240px) and (min-height: 700px) {
+  .hand-studio .work-main.is-practicing:has(.hand-controls) {
+    display: block;
+    height: auto;
+  }
+  .hand-studio .work-main.is-practicing:has(.hand-controls) .roll {
+    display: block;
+    min-height: 0;
+  }
+  .hand-studio
+    .work-main.is-practicing:has(.hand-controls)
+    .sheet-timeline-svg {
+    height: var(--demo-sheet);
+  }
+  .hand-studio .work-main.is-practicing:has(.hand-controls) .piano {
+    height: var(--demo-piano);
+  }
+}
+@media (min-width: 1240px) and (min-height: 1040px) {
+  .hand-studio
+    .work-main.is-practicing:has(.hand-controls)
+    .engraved
+    .sheet-timeline-svg {
+    height: var(--tall-sheet);
+  }
+  .hand-studio .work-main.is-practicing:has(.hand-controls) .piano {
+    height: var(--tall-piano);
+  }
+}
+@media (max-width: 700px) {
+  .hand-studio .mobile-tools {
+    display: flex;
+    padding: 5px 12px;
+    gap: 6px;
+    align-items: center;
+    flex-wrap: wrap;
+    border-block: 1px solid var(--line);
+  }
+  .hand-studio .mobile-tools:has(details[open]) details {
+    flex-basis: 100%;
+  }
+  .hand-studio .mobile-tools .keyboard-help {
+    margin-left: auto;
+    border: 0;
+    padding: 6px;
+  }
+  .hand-studio .small-help {
+    display: inline;
+  }
+  .hand-studio .wide-help {
+    display: none;
+  }
+
+  .hand-studio .work-main:not(.piano-expanded) .practice-toolbar .tabs,
+  .hand-studio
+    .work-main:not(.piano-expanded)
+    .practice-toolbar
+    .transport-buttons {
+    flex-grow: 1;
+    justify-content: space-evenly;
+  }
+  .hand-studio .work-main:not(.piano-expanded) .playback-cluster {
+    justify-content: space-between;
+    flex: 1 1 100%;
+  }
+
+  .hand-studio
+    .work-main:not(.piano-expanded)
+    .roll-actions:has(.watch-hands)
+    > span {
+    display: none;
+  }
+  .hand-studio .sheet-timeline-progress {
+    font-size: 11px;
+  }
+  .hand-studio #hand-setup,
+  .hand-studio .workspace {
+    margin-top: 8px;
+  }
+  .hand-studio
+    .work-main:not(.piano-expanded)
+    .practice-toolbar
+    :is(.tabs, .hands)
+    button {
+    padding: 0 7px;
+  }
+}
+@media (max-width: 375px) {
+  .hand-studio
+    .work-main:not(.piano-expanded)
+    .practice-toolbar
+    :is(.tabs, .hands)
+    button {
+    padding: 0 4px;
+    font-size: 12px;
+  }
+  .hand-studio .work-main:not(.piano-expanded) .playback-status {
+    padding: 0 2px;
+  }
+  .hand-studio .work-main:not(.piano-expanded) .playback-cluster {
+    column-gap: 3px;
+  }
+  .hand-studio .work-main:not(.piano-expanded) .fullscreen-toggle {
+    font-size: 12px;
+  }
+  .hand-studio .song-head h1 {
+    font-size: 21px;
+  }
+}
+
+@media (max-width: 700px) {
+  .hand-studio .work-main:not(.piano-expanded) .playback-cluster {
+    flex-basis: 100%;
+  }
+  .hand-studio
+    .work-main:not(.piano-expanded)
+    .practice-toolbar
+    .transport-buttons {
+    justify-content: center;
+    gap: 10px;
+  }
+  .hand-studio .work-main:not(.piano-expanded) .transport-buttons .play {
+    flex-grow: 1;
+  }
+  .hand-studio .work-main:not(.piano-expanded) .transport-buttons .square {
+    width: 40px;
+  }
+  .hand-studio .song-tools {
+    max-width: 100%;
+  }
+}
+@container (max-width:460px) {
+  .showing-hands:has(.end-move) .move-actions {
+    flex-basis: 100%;
+  }
+  .showing-hands:has(.end-move) .combined-toggle {
+    display: none;
+  }
+}
+
+/* Tablet widths wrap the toolbar and need a shorter first screen. */
+@media (min-width: 701px) and (max-width: 1239px) {
+  .hand-studio .work-main:not(.piano-expanded, .is-practicing) .piano {
+    height: clamp(184px, calc(78dvh - 410px), 365px);
+  }
+  .hand-studio
+    .work-main:not(.piano-expanded)
+    .practice-toolbar
+    .playback-cluster {
+    flex: 1 1 auto;
+    justify-content: space-between;
+  }
+}
+@media (min-width: 701px) and (max-width: 950px) {
+  .hand-studio .work-main:not(.piano-expanded, .is-practicing) .piano {
+    height: clamp(184px, calc(78dvh - 515px), 345px);
+  }
+  .hand-studio
+    .work-main:not(.piano-expanded, .is-practicing)
+    .sheet-timeline-svg {
+    height: clamp(126px, 18dvh, 180px);
+  }
+  .hand-studio .song-head h1 {
+    font-size: 22px;
+  }
+}
+@media (max-width: 370px) {
+  .hand-studio .top:not(:has(select)) .brand-name {
+    display: none;
+  }
+  .hand-studio .top {
+    padding-inline: 7px;
+  }
+  .hand-studio .top .device {
+    font-size: 12px;
+  }
+  .hand-studio .mobile-tools {
+    padding: 3px 7px;
+  }
+  .hand-studio .library-disclosure {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .hand-studio .mobile-tools .keyboard-help {
+    font-size: 12px;
+  }
+  .hand-studio main {
+    padding: 8px;
+  }
+  .hand-studio .sheet-timeline-header strong {
+    font-size: 12px;
+  }
+  .hand-studio .sheet-timeline-header {
+    padding: 3px 5px;
+  }
+  .hand-studio .score-mode {
+    padding-inline: 5px;
+  }
+  .hand-studio .work-main:not(.piano-expanded) .practice-toolbar {
+    gap: 6px 3px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hand-studio :is(button, .tabs-indicator) {
+    transition: none;
   }
 }

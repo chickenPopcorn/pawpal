@@ -159,8 +159,9 @@ export function scene(canvas, overlay, song) {
     ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
   };
   function backdrop() {
-    deck.height = Math.round(H * factor);
-    d.setTransform(factor, 0, 0, factor, 0, 0);
+    // WebGL allocates immutable texture storage. Scale the drawing on the
+    // fixed canvas so orientation changes never upload a different size.
+    d.setTransform(factor, 0, 0, deck.height / H, 0, 0);
     const grad = d.createLinearGradient(0, 0, 0, H);
     [
       [0, "#080c1b"],
@@ -269,7 +270,7 @@ export function scene(canvas, overlay, song) {
     camera.updateProjectionMatrix();
     gl.setSize(w, h, false);
     target.setSize(w, h);
-    shadow.height = Math.round((shadow.width * H) / W);
+    S.setTransform(1, 0, 0, (shadow.height * W) / (H * shadow.width), 0, 0);
     overlay.width = w;
     overlay.height = h;
     o.setTransform(w / W, 0, 0, h / H, 0, 0);
@@ -294,8 +295,8 @@ export function scene(canvas, overlay, song) {
       if (t >= n.t - 0.042 && t < n.up + 0.068) plays.set(n.key, n);
     }
     S.fillStyle = "black";
-    S.fillRect(0, 0, shadow.width, shadow.height);
     const ratio = shadow.width / W;
+    S.fillRect(0, 0, shadow.width, H * ratio);
     for (const { k, key, mat, z } of instruments) {
       const n = plays.get(k),
         amount = n ? keyDepth(n, t) : 0;
