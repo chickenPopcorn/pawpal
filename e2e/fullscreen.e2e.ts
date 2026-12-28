@@ -107,6 +107,10 @@ test("Waterfall and sheet music use the same fullscreen session, speed and posit
   await play.click();
   await expect(play).toHaveText("Play");
   const time = await bar.inputValue();
+  await sheet.press("Shift+Tab");
+  await expect(bar).toBeFocused();
+  await bar.press("Tab");
+  await expect(sheet).toBeFocused();
   await sheet.press("ArrowLeft");
   await expect(waterfall).toBeChecked();
   await expect(play).toHaveText("Play");

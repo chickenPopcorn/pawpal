@@ -83,9 +83,11 @@ export function usePianoFullscreen(onEnter: () => void) {
         event.preventDefault();
         void leave();
       } else if (event.key === "Tab") {
+        // The view switch is a native radio group. Only its selected
+        // option is a Tab stop, including when wrapping around the dialog.
         const controls = [
           ...element.querySelectorAll<HTMLElement>(
-            'button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]',
+            'button:not(:disabled), input:not(:disabled):not([type="radio"]:not(:checked)), select:not(:disabled), [tabindex="0"]',
           ),
         ].filter((control) => control.getClientRects().length > 0);
         const first = controls[0],
