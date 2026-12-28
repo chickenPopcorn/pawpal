@@ -229,10 +229,12 @@ it("preserves an explicit loop preference separately from its custom range", () 
     loopBeats: [1, 4],
   });
 });
-it("snaps saved speeds onto the slider's 20% steps within its range", () => {
+it("snaps saved speeds onto the control's 5% steps within its range", () => {
   for (const [saved, loaded] of [
-    [0.75, 0.8],
-    [0.25, 0.2],
+    [0.75, 0.75],
+    [0.25, 0.25],
+    [0.78, 0.8],
+    [1.11, 1.1],
     [1.5, 1.4],
     [3, 1.4],
     [0.01, 0.2],

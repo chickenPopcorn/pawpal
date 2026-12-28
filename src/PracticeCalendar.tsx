@@ -203,6 +203,21 @@ export const PracticeCalendar = memo(function PracticeCalendar({
       className={`practice-calendar ${name ? "has-learner" : ""}`}
       aria-labelledby="practice-month"
     >
+      <svg
+        width="0"
+        height="0"
+        aria-hidden="true"
+        style={{ position: "absolute" }}
+      >
+        <defs>
+          <linearGradient id="earned-star" x2=".12" y2="1">
+            <stop stopColor="#fff2c4" />
+            <stop offset=".32" stopColor="#ffca78" />
+            <stop offset=".82" stopColor="#ff9a3e" />
+            <stop offset="1" stopColor="#ffda8c" />
+          </linearGradient>
+        </defs>
+      </svg>
       {name && <p className="practice-learner">{name}’s practice</p>}
       <div className="practice-calendar-head">
         <div

@@ -1,3 +1,4 @@
+import { Appearance } from "./Appearance";
 /** Shown while the studio loads or signs out, or when it could not. */
 export function OpeningStudio({
   error,
@@ -17,7 +18,7 @@ export function OpeningStudio({
       <div className="signin-card">
         <img
           className="brand-mark"
-          src={`${import.meta.env.BASE_URL}bearpaws.svg?v=3`}
+          src={`${import.meta.env.BASE_URL}studio.svg`}
           alt=""
           width="56"
           height="56"
@@ -44,6 +45,7 @@ export function OpeningStudio({
         ) : (
           <p role="status">{message}</p>
         )}
+        <Appearance />
       </div>
     </main>
   );

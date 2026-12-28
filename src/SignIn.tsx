@@ -1,3 +1,4 @@
+import { Appearance } from "./Appearance";
 import { useState } from "react";
 
 /** The page shown until someone signs in with Google. */
@@ -16,7 +17,7 @@ export function SignIn({
       <div className="signin-card">
         <img
           className="brand-mark"
-          src={`${import.meta.env.BASE_URL}bearpaws.svg?v=3`}
+          src={`${import.meta.env.BASE_URL}studio.svg`}
           alt=""
           width="56"
           height="56"
@@ -43,6 +44,7 @@ export function SignIn({
             {message}
           </p>
         )}
+        <Appearance />
       </div>
     </main>
   );
