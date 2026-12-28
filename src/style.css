@@ -219,18 +219,28 @@ select {
 }
 .brand {
   display: flex;
-  gap: 11px;
+  gap: 10px;
   align-items: center;
-  font-size: 23px;
-  letter-spacing: -0.045em;
-  font-weight: 720;
+  font-family: var(--score-font);
+  font-size: 24px;
+  letter-spacing: -0.02em;
+  font-weight: 700;
   color: inherit;
   text-decoration: none;
 }
+/* Same decorative initials as the song title, one per word. */
+.brand-initial {
+  font-family: "Cinzel Decorative", Georgia, serif;
+  font-size: 1.35em;
+  font-weight: 400;
+  line-height: 0.8;
+  letter-spacing: -0.04em;
+  color: var(--action);
+}
 .brand-mark {
   display: block;
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
 }
 .eyebrow {
@@ -304,14 +314,14 @@ button.device:hover {
   box-shadow: var(--lift);
 }
 .signin-card .brand-mark {
-  width: 48px;
-  height: 48px;
+  width: 56px;
+  height: 56px;
   margin-bottom: 4px;
 }
 .signin-card h1 {
   margin: 0;
-  font-family: inherit;
-  font-weight: 720;
+  font-family: var(--score-font);
+  font-weight: 400;
   font-size: 28px;
   letter-spacing: -1px;
 }

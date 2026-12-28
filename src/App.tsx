@@ -874,13 +874,14 @@ export function App({
         <a className="brand" href="./" aria-label="Paw Pal home">
           <img
             className="brand-mark"
-            src={`${import.meta.env.BASE_URL}studio.svg`}
+            src={`${import.meta.env.BASE_URL}bearpaws.svg?v=3`}
             alt=""
             width="40"
             height="40"
           />
           <span className="brand-name" aria-hidden="true">
-            Paw Pal
+            <span className="brand-initial">P</span>aw{" "}
+            <span className="brand-initial">P</span>al
           </span>
         </a>
         <span className="eyebrow">

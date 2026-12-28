@@ -17,7 +17,7 @@ export function SignIn({
       <div className="signin-card">
         <img
           className="brand-mark"
-          src={`${import.meta.env.BASE_URL}studio.svg`}
+          src={`${import.meta.env.BASE_URL}bearpaws.svg?v=3`}
           alt=""
           width="56"
           height="56"
