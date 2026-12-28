@@ -4,7 +4,10 @@ import { surface, rig } from "./sculpture";
 import { keyDepth, pairedPose, prepare } from "./plan";
 import { noteName } from "../song";
 const colors = ["#5ed5bd", "#af90ff"];
-const B = -2.86;
+// Frame the wrist below the front of the keys, leaving space for the
+// falling notes even in the short studio layout.
+const bottom = -4.32;
+const minWaterfall = 2.6;
 const angle = 0.21,
   cos = Math.cos(angle),
   sin = Math.sin(angle);
@@ -110,7 +113,7 @@ void main(){
 export function scene(canvas, overlay, song) {
   const { width: W, keys, notes, plans } = prepare(song);
   let H = 13,
-    top = H + B;
+    top = H + bottom;
   const screenX = (x) => x,
     screenY = (y, z) => top - y * cos - z * sin;
 
@@ -121,7 +124,7 @@ export function scene(canvas, overlay, song) {
     preserveDrawingBuffer: true,
   });
   gl.outputColorSpace = T.LinearSRGBColorSpace;
-  const camera = new T.OrthographicCamera(-W / 2, W / 2, top, B, 0.1, 120);
+  const camera = new T.OrthographicCamera(-W / 2, W / 2, top, bottom, 0.1, 120);
   camera.position.set(W / 2, -sin * 30, cos * 30);
   camera.up.set(0, cos, sin);
   camera.lookAt(W / 2, 0, 0);
@@ -264,8 +267,8 @@ export function scene(canvas, overlay, song) {
     );
     if (w === size.x && h === size.y) return;
     size.set(w, h);
-    H = Math.max(10.8, (W * h) / w);
-    top = H + B;
+    H = Math.max(rail - bottom + minWaterfall, (W * h) / w);
+    top = H + bottom;
     camera.top = top;
     camera.updateProjectionMatrix();
     gl.setSize(w, h, false);
