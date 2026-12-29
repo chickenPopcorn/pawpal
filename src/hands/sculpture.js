@@ -7,15 +7,19 @@ import {
   Vector3,
 } from "three";
 import { edgeTable, triTable } from "three/addons/objects/MarchingCubes.js";
+import {
+  knuckleY,
+  knuckleZ,
+  lengths,
+  palmLength,
+  roots,
+  splay,
+} from "./anatomy";
+export { lengths };
 const v = (...args) => new Vector3(...args);
 const Z = v(0, 0, 1);
-export const lengths = [
-  [1.71, 1.32, 1.04],
-  [1.55, 1.12, 0.83],
-  [1.68, 1.21, 0.87],
-  [1.57, 1.12, 0.82],
-  [1.45, 1.07, 0.82],
-];
+// How much of its length a digit uses while it waits. A finger stays curled.
+const waiting = [0.92, 0.8, 0.8, 0.8, 0.82];
 // The last joint of a finger follows its middle joint: the two share a tendon.
 // A thumb has no such link, and its tip stays nearly straight.
 const follow = [0.25, 0.66, 0.66, 0.66, 0.66];
@@ -26,6 +30,23 @@ function reach(f, bend) {
   const x = a + b * Math.cos(bend) + c * Math.cos(last),
     y = b * Math.sin(bend) + c * Math.sin(last);
   return { length: Math.hypot(x, y), rise: Math.atan2(y, x) };
+}
+const full = lengths.map((bones) => bones.reduce((a, b) => a + b));
+const folded = lengths.map((_, f) => reach(f, 1.9).length);
+/**
+ * The nearest place to `line`, seen from the knuckle, that a digit can go. Only
+ * one that plays (`use` near 1) opens and straightens all the way.
+ */
+function natural(line, f, sign, turn, use) {
+  // Zero points along the hand, and positive away from the thumb.
+  const angle = sign * (Math.atan2(line.x, line.y) + turn),
+    open = 0.7 + 0.3 * use,
+    side = Math.max(open * splay[f][0], Math.min(open * splay[f][1], angle)),
+    flat = Math.hypot(line.x, line.y) * Math.max(0, Math.cos(angle - side)),
+    toward = sign * side - turn;
+  const place = v(flat * Math.sin(toward), flat * Math.cos(toward), line.z);
+  const most = waiting[f] + (0.99 - waiting[f]) * use;
+  return place.clampLength(folded[f], most * full[f]);
 }
 // Find the one natural bend that puts the pad on the requested contact point.
 function joints(root, tip, f, sign) {
@@ -53,30 +74,29 @@ function joints(root, tip, f, sign) {
     j2 = along(j1, b, rise - bend);
   return [root, j1, j2, tip];
 }
-// The key contacts are fixed by the motion plan. Extend back toward the
-// player so the fingers have room to unfold without moving the pads.
-const knuckleY = -0.82;
-const palmLength = 3.36;
 const wristY = knuckleY - palmLength;
+// Roughly from the middle knuckle to the outer pads: weighs turning the hand
+// against moving it.
+const arm = 4;
 export function rig(hand) {
   const { sign, roll, pitch, forward, leap, forearmOffset } = hand;
   const sway = hand.wrist ?? { x: 0, y: 0, z: 0 };
   // Articulate the palm from the wrist, with the arm pointing back to the seat.
   const joint = v(
     0.2 * sign + forearmOffset * 0.5,
-    wristY + forward * 0.18,
+    wristY + forward,
     1.29 + leap,
   );
   const wrist = joint.clone().add(v(sway.x, sway.y, sway.z));
   // The elbow is heavy: it takes up only part of what the wrist does.
   const forearm = v(
     0.15 * sign + forearmOffset + sway.x * 0.3,
-    wristY - 2.47 + sway.y * 0.5,
+    wristY - 2.47 + forward * 0.6 + sway.y * 0.5,
     1.11 + leap * 0.5 + sway.z * 0.35,
   );
   // The hand continues the line of the arm, so it points from the wrist to its
   // keys. It also turns so the knuckles stay behind when the wrist leads.
-  const turn = Math.asin(
+  let turn = Math.asin(
     Math.max(-0.5, Math.min(0.5, (sway.x + forearmOffset * 0.42) / palmLength)),
   );
   const tip = Math.asin(
@@ -85,40 +105,49 @@ export function rig(hand) {
   const palm = (X, Y, Z) =>
     v(
       sign * X + (joint.x - 0.2 * sign),
-      knuckleY + Y * (palmLength / 2.77) + forward * 0.8,
-      1.7 + Z + leap,
+      knuckleY + Y + forward,
+      knuckleZ + Z + leap,
     )
       .sub(joint)
       .applyAxisAngle(v(0, 1, 0), roll * sign)
       .applyAxisAngle(v(1, 0, 0), -pitch - tip)
       .applyAxisAngle(v(0, 0, 1), turn)
       .add(wrist);
-  // Fan the outer metacarpals out for wide intervals. Keep the wrist
-  // planted and the bone lengths constant even on a black-key octave.
-  const spread = (i) =>
-    Math.max(0, Math.abs(hand.fingers[i].tip[0] - hand.x) - 2) * 0.1;
-  const roots = [
-    [-1.37 - spread(0), -1.42 + spread(0) + 1.12 * forward, -0.51],
-    [-0.84, -0.04, -0.025],
-    [0, 0, 0],
-    [0.81, -0.079, -0.1],
-    [1.65 + spread(4), -0.19 + 0.45 * forward, -0.24],
-  ];
   const tips = hand.fingers.map(({ tip: [x, y, z] }) => v(x - hand.x, y, z));
-  // Bones never stretch. If a pad is out of reach, the whole arm goes to it.
-  for (let pass = 0; pass < 6; pass++) {
-    const shift = v(0, 0, 0);
+  // Bones never stretch and fingers open only so far. When a pad is beyond
+  // that, the whole hand moves toward it and turns about its middle knuckle.
+  // Small steps keep the result a smooth function of the pads. A finger that
+  // plays leads the hand. Idle ones hardly pull.
+  const from = wrist.clone();
+  const pull = hand.fingers.map(({ hold, hit }) => 0.03 + 0.97 * (hold ?? hit)),
+    // On its way to a key a finger stays curled, and the hand brings it there.
+    use = hand.fingers.map(({ open, hit }) => open ?? hit);
+  const step = 0.5 / pull.reduce((a, b) => a + b);
+  for (let pass = 0; pass < 60; pass++) {
+    const shift = v(0, 0, 0),
+      middle = palm(...roots[2]);
+    let twist = 0;
     tips.forEach((pad, i) => {
-      const line = pad.clone().sub(palm(...roots[i])),
-        over = line.length() - 0.995 * lengths[i].reduce((a, b) => a + b);
-      if (over > 0) shift.addScaledVector(line.normalize(), over);
+      const line = pad.clone().sub(palm(...roots[i]));
+      const off = line.clone().sub(natural(line, i, sign, turn, use[i]));
+      off.multiplyScalar(pull[i] * step);
+      shift.add(off);
+      twist += (pad.x - middle.x) * off.y - (pad.y - middle.y) * off.x;
     });
-    if (shift.lengthSq() < 1e-8) break;
-    wrist.add(shift);
-    forearm.addScaledVector(shift, 0.6);
+    if (shift.lengthSq() + twist * twist < 1e-12) break;
+    turn = Math.max(-0.5, Math.min(0.5, turn + twist / arm ** 2));
+    wrist.add(middle.sub(palm(...roots[2])).add(shift));
+    // The hand never drops onto the keys to reach further.
+    wrist.z = Math.max(wrist.z, from.z - 0.4);
   }
-  const digits = tips.map((pad, i) => joints(palm(...roots[i]), pad, i, sign));
-  return { digits, wrist, forearm, palm, forward };
+  forearm.addScaledVector(wrist.clone().sub(from), 0.6);
+  const digits = tips.map((pad, i) => {
+    const root = palm(...roots[i]);
+    // Whatever is still out of reach stays out of reach.
+    const tip = natural(pad.clone().sub(root), i, sign, turn, use[i]).add(root);
+    return joints(root, tip.distanceTo(pad) < 1e-3 ? pad : tip, i, sign);
+  });
+  return { digits, wrist, forearm, palm };
 }
 // Round the corners of a jointed bone chain, so the skin bends in a curve.
 // Each sample carries its place along the chain: 1.5 is halfway past joint 1.
@@ -157,7 +186,7 @@ function along(values, at) {
 }
 // Skin radius at the hand's base, the knuckle, both finger joints and the pad.
 const skin = [
-  [0.6, 0.55, 0.415, 0.368, 0.352],
+  [0.62, 0.6, 0.47, 0.375, 0.352],
   [0.5, 0.425, 0.35, 0.312, 0.317],
   [0.5, 0.435, 0.36, 0.322, 0.328],
   [0.5, 0.41, 0.337, 0.302, 0.307],
@@ -167,12 +196,14 @@ const skin = [
 const palmX = [0, -0.2, 0.18, 0.55, 0.92];
 // How far the skin flows into its neighbors: webbed at the base, free at the tip.
 const web = [0.55, 0.4, 0.07, 0.05, 0.05];
+// The first bone of the thumb lies in the flesh of the palm.
+const thumbWeb = [0.7, 0.7, 0.4, 0.06, 0.05];
 // No cell further than this from the surface can cross it.
 const reachable = 0.42;
 export function surface() {
   const step = 0.096,
     NX = 126,
-    NY = 97,
+    NY = 101,
     NZ = 54,
     XY = NX * NY,
     N = XY * NZ;
@@ -301,10 +332,7 @@ export function surface() {
       }
   }
   /** Nothing nearer to the player than `edge` is on screen, so leave it out. */
-  function resurface(
-    { digits, wrist, forearm, palm, forward },
-    edge = -Infinity,
-  ) {
+  function resurface({ digits, wrist, forearm, palm }, edge = -Infinity) {
     bottom = low(edge - 0.3, ymin);
     for (let row = 0; row < first.length; row++) {
       if (last[row] < 0) continue;
@@ -315,7 +343,7 @@ export function surface() {
     }
     // One sleeve from the arm through the wrist to the back of the hand.
     wrap(
-      [forearm, wrist, palm(0.12, -1.35, -0.3), palm(0.2, -0.5, -0.3)],
+      [forearm, wrist, palm(0.12, -1.64, -0.3), palm(0.2, -0.61, -0.3)],
       [1.3, 1.02, 1.32, 1.24],
       [0.5, 0.5, 0.5, 0.5],
       0.5,
@@ -323,10 +351,8 @@ export function surface() {
     );
     // Then every digit in one piece, from inside the palm to the pad.
     digits.forEach((joints, i) => {
-      const base = i
-        ? palm(palmX[i], -1.9, -0.42)
-        : palm(-0.6, -2 + 0.2 * forward, -0.5);
-      wrap([base, ...joints], skin[i], web);
+      const base = i ? palm(palmX[i], -2.3, -0.42) : palm(-0.35, -2.67, -0.45);
+      wrap([base, ...joints], skin[i], i ? web : thumbWeb);
     });
     let count = 0;
     for (let k = 1; k < NZ - 2; k++)

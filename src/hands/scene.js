@@ -376,7 +376,7 @@ function buildKeyboard(gl, canvas, song) {
     for (const joints of digits)
       for (let i = 0; i < 3; i++)
         stroke(joints[i], joints[i + 1], 0.5, [0.34, 0.44, 0.62][i]);
-    stroke(wrist, palm(0.2, -0.5, -0.3), 2.4, 0.6);
+    stroke(wrist, palm(0.2, -0.61, -0.3), 2.4, 0.6);
     S.restore();
   }
   let previous;
