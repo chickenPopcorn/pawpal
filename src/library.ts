@@ -1,4 +1,5 @@
 import type { Song } from "./song";
+import { withPassacagliaFingering } from "./passacaglia";
 import { lastIndexAtOrBefore } from "./timeline";
 
 /** A library request that takes longer than this fails, so startup can offer a retry. */
@@ -412,7 +413,7 @@ export async function openLibrary(
         await get(entry.song, false, request),
         entry.id,
       );
-      return {
+      return withPassacagliaFingering({
         ...song,
         title: entry.title,
         library: {
@@ -422,7 +423,7 @@ export async function openLibrary(
               : (entry.book ?? DEFAULT_BOOK),
           midi: entry.midi ? url(entry.midi) : undefined,
         },
-      };
+      });
     },
   };
 }

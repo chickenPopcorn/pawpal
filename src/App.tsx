@@ -1273,6 +1273,8 @@ export function App({
                           >
                             MIDI by {studio.song.source.credit}
                           </a>
+                        ) : studio.song.library?.suggestedPositions ? (
+                          "Transcribed from the supplied score. Select Show guide for suggested fingering."
                         ) : (
                           studio.song.source.credit
                         )}

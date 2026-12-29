@@ -70,6 +70,12 @@ reconstructed. The library title is **Passacaglia (opening excerpt)**, in
 `classical`. No finger numbers are supplied. An optional output path lets the
 script generate a MIDI without touching the library.
 
+At load time, `src/passacaglia.ts` adds suggested finger numbers to the in-memory
+practice copy only. It checks each hand’s pitch and beat signature against
+the transcription. A different arrangement or publisher-provided fingering
+takes precedence. The original library JSON, MIDI download and saved progress
+version stay unchanged.
+
 Publish the build that recognizes `classical` before adding this entry to the
 live index, following the cache wait above. Older builds reject unknown
 collections.

@@ -11,14 +11,18 @@ export const FingerGuide = memo(function FingerGuide({
   left: boolean;
   right: boolean;
 }) {
-  if (!song.lesson || !song.notes.some((n) => n.finger)) return null;
+  const positions =
+    song.library?.suggestedPositions ?? song.lesson?.handPositions;
+  if (!positions || !song.notes.some((n) => n.finger)) return null;
   const hands = new Map(song.tracks.map((t) => [t.id, t.hand]));
   return (
     <section className="finger-guide" aria-label="Finger positions">
       <div className="finger-guide-title">
         <h2 className="finger-guide-heading">Where your fingers go</h2>
         <p>
-          Suggested starting positions. C4 is middle C; C3 is one octave lower.
+          {song.library?.suggestedPositions
+            ? "Suggested by Paw Pal. Start slowly and move your wrist between wide jumps."
+            : "Suggested starting positions. C4 is middle C; C3 is one octave lower."}
         </p>
         <div className="finger-legend">
           {fingerNames.slice(1).map((name, i) => (
@@ -46,7 +50,7 @@ export const FingerGuide = memo(function FingerGuide({
               </strong>
               <p>
                 {assigned
-                  ? song.lesson!.handPositions[hand]
+                  ? positions[hand]
                   : "Restore this track’s original hand to use its fingering."}
               </p>
             </div>
