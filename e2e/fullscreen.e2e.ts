@@ -380,9 +380,9 @@ test("keyboard entry and Escape keep focus on the corresponding playback control
   await page.setViewportSize({ width: 1280, height: 720 });
   for (const selector of [".speed button:last-of-type", ".play"]) {
     await page.goto("/");
-    // On the second visit the reload snapshot includes a visible Play button
-    // before the live studio has mounted its keyboard shortcuts.
-    await expect(page.locator(".app:not([inert]) .play")).toBeVisible();
+    // The second load first shows the page as it was left, inert until the app
+    // renders over it (see index.html). Keys pressed on that copy do nothing.
+    await expect(page.locator("#root > :not([inert]) .play")).toBeVisible();
     await page.keyboard.press("Enter");
     await expect(page.locator(".piano-expanded .play")).toHaveText("Pause");
     const control = page.locator(selector);
