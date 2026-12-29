@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Fetch a pinned, lossless sixteen-layer Accurate-Salamander browser bank.
+"""Fetch a pinned sixteen-layer Accurate-Salamander bank as 16-bit FLAC.
 
 Includes the preset's optional voices: sampled release, hammer (key release)
 noise, pedal noise and pseudo pedal resonance.
 
 Uses HTTP ranges to extract only selected ZIP members. The archive is never
-downloaded in full. Python 3 standard library only; reruns verify/reuse files.
+downloaded in full. Upstream recordings are 24-bit; ffmpeg rounds them to 16-bit,
+about a third of the size. Python 3 standard library and ffmpeg only; reruns
+verify/reuse files.
 """
 
 import argparse
@@ -15,6 +17,8 @@ import json
 from pathlib import Path
 import re
 import struct
+import subprocess
+import tempfile
 import time
 import urllib.request
 import zlib
@@ -22,7 +26,7 @@ import zlib
 
 ARCHIVE_URL = (
     "https://archive.org/download/httpswww.ir.isas.jaxa.jpcyamauchaccuratesalamander/"
-    "AccurateSalamanderGrandPianoV6.2a_48khz24bit_flac.zip"
+    "old/AccurateSalamanderGrandPianoV6.2a_48khz24bit_flac.zip"
 )
 ARCHIVE_BYTES = 784289077
 SFZ_MEMBER = "sfz_live/Accurate-SalamanderGrandPiano_flat.Recommended.sfz"
@@ -37,6 +41,8 @@ OPTIONAL_VOICES = {
     22: ("pedalNoise", "Pedal Noise", 4),
     23: ("resonance", "Pedal Resonance", 135),
 }
+SOURCE_BIT_DEPTH = 24
+BIT_DEPTH = 16
 DEFAULT_OUTPUT = Path(__file__).resolve().parents[1] / "public/audio/accurate-salamander"
 
 
@@ -114,7 +120,7 @@ def browser_filename(name):
     return name.rsplit("/", 1)[-1].replace("#", "s")
 
 
-def flac_info(data):
+def flac_info(data, expected_bit_depth):
     if data[:4] != b"fLaC" or data[4] & 0x7f != 0 or int.from_bytes(data[5:8], "big") != 34:
         raise ValueError("FLAC STREAMINFO block missing")
     packed = int.from_bytes(data[18:26], "big")
@@ -124,10 +130,34 @@ def flac_info(data):
     frames = packed & ((1 << 36) - 1)
     # Upstream embeds part of the tuning in slightly adjusted sample rates.
     # Preserve those original headers; decoding resamples them correctly.
-    if not 40000 <= sample_rate <= 60000 or channels != 2 or bit_depth != 24 or frames == 0:
+    if not 40000 <= sample_rate <= 60000 or channels != 2 or bit_depth != expected_bit_depth or frames == 0:
         raise ValueError("Unexpected FLAC sample format")
     return {"duration": frames / sample_rate, "channels": channels,
             "sampleRate": sample_rate, "bitDepth": bit_depth, "bytes": len(data)}
+
+
+def to_16_bit(data, name):
+    """The recording with each sample rounded to 16 bits, at the same rate and length.
+
+    The recordings' own noise is louder than a 16-bit step, so they need no
+    dither. Converting through floats makes ffmpeg round rather than truncate.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        # ffmpeg can only complete the FLAC header in a file it can seek in.
+        source, target = Path(directory, "source.flac"), Path(directory, "target.flac")
+        source.write_bytes(data)
+        subprocess.run([
+            "ffmpeg", "-v", "error", "-bitexact", "-i", str(source),
+            "-map", "0:a", "-map_metadata", "-1",
+            "-af", "aformat=sample_fmts=flt,aformat=sample_fmts=s16",
+            "-c:a", "flac", "-compression_level", "12",
+            "-metadata_header_padding", "0", str(target),
+        ], check=True)
+        converted = target.read_bytes()
+    before, after = flac_info(data, SOURCE_BIT_DEPTH), flac_info(converted, BIT_DEPTH)
+    if any(before[key] != after[key] for key in ("duration", "sampleRate")):
+        raise ValueError(f"Conversion changed the length or rate: {name}")
+    return converted
 
 
 def optional_region(voice, merged, file):
@@ -244,7 +274,7 @@ def build_manifest(sfz):
         }
     return {
         "name": "Accurate-Salamander Grand Piano", "version": "6.2a",
-        "sampleRate": 48000, "bitDepth": 24, "format": "FLAC",
+        "sampleRate": 48000, "bitDepth": BIT_DEPTH, "format": "FLAC",
         "sourceUrl": "https://www.ir.isas.jaxa.jp/~cyamauch/AccurateSalamander/",
         "archiveUrl": ARCHIVE_URL, "sourcePreset": SFZ_MEMBER,
         "license": "CC-BY-3.0",
@@ -259,6 +289,10 @@ def all_regions(manifest):
     return manifest["regions"] + [
         region for voice in manifest["optionalVoices"].values() for region in voice["regions"]
     ]
+
+
+def read_json(path):
+    return json.loads(path.read_text()) if path.exists() else {}
 
 
 def main():
@@ -290,6 +324,9 @@ def main():
     output = args.output.resolve()
     source = output / "source"
     source.mkdir(parents=True, exist_ok=True)
+    # What the last import published, and the archive members it came from.
+    published = read_json(source / "sha256.json")
+    members = read_json(source / "archive-members.json").get("files", {})
     (source / Path(SFZ_MEMBER).name).write_bytes(sfz)
     (source / "README-upstream.txt").write_bytes(extract_member(url, "README.txt", index["README.txt"]))
     provenance = {"archiveUrl": ARCHIVE_URL, "archiveBytes": ARCHIVE_BYTES,
@@ -305,22 +342,24 @@ def main():
     def fetch(item):
         name, entry = item
         path = output / browser_filename(name)
-        reused = False
-        if path.exists():
-            data = path.read_bytes()
+        data = path.read_bytes() if path.exists() else b""
+        if (published.get(path.name) == hashlib.sha256(data).hexdigest()
+                and members.get(path.name) == {"member": name, **entry}):
             try:
-                verify(data, entry, name)
-                reused = True
+                return path.name, published[path.name], flac_info(data, BIT_DEPTH)
             except ValueError:
-                pass
-        if not reused:
+                pass  # An earlier import published the 24-bit recordings.
+        try:
+            verify(data, entry, name)
+        except ValueError:
             data = extract_member(url, name, entry)
-            if not data.startswith(b"fLaC"):
-                raise ValueError(f"Missing FLAC signature: {name}")
-            temporary = path.with_suffix(".part")
-            temporary.write_bytes(data)
-            temporary.replace(path)
-        return path.name, hashlib.sha256(data).hexdigest(), flac_info(data)
+        if not data.startswith(b"fLaC"):
+            raise ValueError(f"Missing FLAC signature: {name}")
+        data = to_16_bit(data, name)
+        temporary = path.with_suffix(".part")
+        temporary.write_bytes(data)
+        temporary.replace(path)
+        return path.name, hashlib.sha256(data).hexdigest(), flac_info(data, BIT_DEPTH)
 
     checksums = {}
     file_info = {}
@@ -332,7 +371,10 @@ def main():
             file_info[name] = info
             if number % 20 == 0 or number == len(futures):
                 print(f"Verified {number}/{len(futures)} samples", flush=True)
-    (source / "sha256.json").write_text(json.dumps(dict(sorted(checksums.items())), indent=2) + "\n")
+    sums = json.dumps(dict(sorted(checksums.items())), indent=2) + "\n"
+    (source / "sha256.json").write_text(sums)
+    # Browsers keep recordings under this name until one of them changes.
+    manifest["revision"] = hashlib.sha256(sums.encode()).hexdigest()[:12]
     manifest["files"] = dict(sorted(file_info.items()))
     for region in all_regions(manifest):
         region["offset"] = region["offsetFrames"] / file_info[region["file"]]["sampleRate"]

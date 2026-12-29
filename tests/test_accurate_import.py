@@ -1,9 +1,14 @@
 """Offline regression coverage for publishing the generated piano manifest."""
 
+import array
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
 import re
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -26,14 +31,19 @@ SAMPLES = {
     for region in REGIONS
 }
 # A compact, valid STREAMINFO header with a deliberately corrected sample rate.
-PACKED_INFO = (47917 << 44) | (1 << 41) | (23 << 36) | 48000
-FLAC = b"fLaC\x80\x00\x00\x22" + b"\x00" * 10 + PACKED_INFO.to_bytes(8, "big") + b"\x00" * 16
+def flac_header(bit_depth):
+    packed = (47917 << 44) | (1 << 41) | ((bit_depth - 1) << 36) | 48000
+    return (b"fLaC\x80\x00\x00\x22" + b"\x00" * 10 + packed.to_bytes(8, "big")
+            + b"\x00" * 16)
+
+
+FLAC, CONVERTED = flac_header(24), flac_header(16)
 
 
 class ManifestPublicationTests(unittest.TestCase):
     def run_import(self, output, *, metadata_only=False, fail_download=False):
         index = {
-            name: {"size": len(FLAC)}
+            name: {"size": len(FLAC), "crc32": IMPORTER.zlib.crc32(FLAC)}
             for name in SAMPLES | {IMPORTER.SFZ_MEMBER, "README.txt"}
         }
         response = mock.MagicMock()
@@ -59,9 +69,11 @@ class ManifestPublicationTests(unittest.TestCase):
             mock.patch.object(IMPORTER.urllib.request, "urlopen", return_value=response),
             mock.patch.object(IMPORTER, "read_index", return_value=index),
             mock.patch.object(IMPORTER, "extract_member", side_effect=extract) as extraction,
+            mock.patch.object(IMPORTER, "to_16_bit", return_value=CONVERTED) as conversion,
             mock.patch("builtins.print"),
         ):
             IMPORTER.main()
+            self.conversions = conversion.call_count
             return extraction
 
     def test_interrupted_download_preserves_previous_playable_manifest(self):
@@ -104,7 +116,80 @@ class ManifestPublicationTests(unittest.TestCase):
             self.assertFalse((output / "manifest.json.part").exists())
             for region in IMPORTER.all_regions(manifest):
                 self.assertAlmostEqual(region["offset"], region["offsetFrames"] / 47917)
-                self.assertTrue((output / region["file"]).exists())
+                self.assertEqual((output / region["file"]).read_bytes(), CONVERTED)
+
+    def test_a_rerun_reuses_published_recordings_and_replaces_damaged_ones(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            self.assertEqual(self.run_import(output).call_count, 2 + 641)
+            first = (output / "manifest.json").read_bytes()
+            self.assertEqual(self.run_import(output).call_count, 2)
+            self.assertEqual(self.conversions, 0)
+            (output / "060_C4v08.flac").write_bytes(CONVERTED[:-1])
+            self.assertEqual(self.run_import(output).call_count, 2 + 1)
+            self.assertEqual((output / "manifest.json").read_bytes(), first)
+
+    def test_originals_already_here_are_converted_without_a_download(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            (output / "source").mkdir()
+            for region in REGIONS:
+                (output / region["file"]).write_bytes(FLAC)
+            self.assertEqual(self.run_import(output).call_count, 2)
+            self.assertEqual(self.conversions, 641)
+
+    def test_the_revision_follows_the_recordings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            self.run_import(output)
+            manifest = json.loads((output / "manifest.json").read_text())
+            sums = (output / "source/sha256.json").read_bytes()
+            self.assertEqual(manifest["revision"], hashlib.sha256(sums).hexdigest()[:12])
+
+
+class RecordingTests(unittest.TestCase):
+    def test_every_shipped_recording_matches_its_checksum_and_manifest(self):
+        bank = ROOT / "public/audio/accurate-salamander"
+        manifest = json.loads((bank / "manifest.json").read_text())
+        sums = (bank / "source/sha256.json").read_bytes()
+        self.assertEqual(manifest["revision"], hashlib.sha256(sums).hexdigest()[:12])
+        for name, checksum in json.loads(sums).items():
+            data = (bank / name).read_bytes()
+            self.assertEqual(hashlib.sha256(data).hexdigest(), checksum, name)
+            self.assertEqual(IMPORTER.flac_info(data, 16), manifest["files"][name], name)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+    def test_conversion_rounds_each_sample_and_keeps_length_and_rate(self):
+        def ffmpeg(data, *options):
+            with tempfile.TemporaryDirectory() as directory:
+                source, target = Path(directory, "in"), Path(directory, "out")
+                source.write_bytes(data)
+                before = options[:options.index("-i")]
+                after = options[options.index("-i") + 1:]
+                subprocess.run(["ffmpeg", "-v", "error", *before, "-i", str(source),
+                                *after, str(target)], check=True)
+                return target.read_bytes()
+
+        def samples(kind, data):
+            values = array.array(kind, data)
+            if sys.byteorder == "big":
+                values.byteswap()
+            return values
+
+        # 24-bit steps around each rounding edge, silence and full scale.
+        steps = [0, 1, 127, 129, 255, 256, 385, -1, -127, -129, -255, -256, 8388607, -8388608]
+        pcm = array.array("i", [step * 256 for step in steps * 2000])
+        if sys.byteorder == "big":
+            pcm.byteswap()
+        original = ffmpeg(pcm.tobytes(), "-f", "s32le", "-ar", "47917", "-ac", "2", "-i",
+                          "-c:a", "flac", "-sample_fmt", "s32", "-bits_per_raw_sample", "24",
+                          "-f", "flac")
+        self.assertEqual(IMPORTER.flac_info(original, 24)["sampleRate"], 47917)
+        converted = IMPORTER.to_16_bit(original, "test")
+        self.assertEqual(IMPORTER.flac_info(converted, 16)["duration"], len(steps) * 1000 / 47917)
+        self.assertEqual(
+            list(samples("h", ffmpeg(converted, "-i", "-f", "s16le"))),
+            [0, 0, 0, 1, 1, 1, 2, 0, 0, -1, -1, -1, 32767, -32768] * 2000)
 
 
 class OptionalVoiceTests(unittest.TestCase):

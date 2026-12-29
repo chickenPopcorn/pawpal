@@ -54,6 +54,7 @@ check; it can also be run by hand from the Actions tab.
 - `src/song.ts`: SMF parsing, validation, binary-search tempo conversion, note normalization, original exercise.
 - `src/engine.ts`: deterministic transport, chord grouping, onset matching, and physical/sustained MIDI state.
 - `src/audio.ts`: Web Audio clock, timestamp conversion and cancellable laptop playback scheduling.
+- `src/recordings.ts`: downloads the piano recordings and keeps them in the browser between visits and deploys.
 - `src/humanTouch.ts`: the loudness, timing and pedal that playback adds to the written notes, which it never changes.
 - `src/midi.ts`: explicit Web MIDI permission/device selection, automatic output choice and connection lifecycle.
 - `src/midiPlayer.ts`: the app's sound on a MIDI output, on the 20 ms practice clock.

@@ -23,6 +23,7 @@ import {
   pianoVoiceLevel,
   type PianoVoiceEvent,
 } from "./pianoVoices";
+import { readRecording } from "./recordings";
 import { firstIndexAtOrAfter } from "./timeline";
 export const MAX_PIANO_VOICES = 64;
 /**
@@ -402,16 +403,16 @@ export class PianoAudio {
     this.reserved.set(file, size);
     let request!: SampleRequest;
     const promise = (async () => {
-      const response = await fetch(
-        `${import.meta.env.BASE_URL}audio/accurate-salamander/${file}`,
-        { signal },
-      );
-      signal.throwIfAborted();
-      if (!response.ok) throw new Error(`Piano sample: ${response.status}`);
-      const bytes = await response.arrayBuffer();
-      signal.throwIfAborted();
+      const recording = await readRecording(file, signal);
       request.decoding = true;
-      const whole = await context.decodeAudioData(bytes);
+      let whole: AudioBuffer;
+      try {
+        whole = await context.decodeAudioData(recording.bytes);
+      } catch (error) {
+        recording.forget();
+        throw error;
+      }
+      recording.keep();
       signal.throwIfAborted();
       const buffer = this.cut(whole, request.seconds, context);
       // No one can ask this request for more of the recording from here on.

@@ -18,16 +18,18 @@ This app uses all sixteen original attack layers. All 88 key mappings retain the
 live preset's velocity bands and per-key pitch correction, sample root, offset,
 volume, and release settings. Velocity 1 is silent in the upstream live preset.
 
-The FLAC audio files are byte-for-byte unchanged from the official nominal 48 kHz,
-24-bit stereo release, including slight per-sample rate adjustments used for
-tuning. File names replace `#` with `s` for browser URLs. The app's playback
+The audio is changed from the official nominal 48 kHz, 24-bit stereo release:
+each sample is rounded to 16 bits, which makes the FLAC files about 70% smaller.
+Their length, level and slight per-file rate adjustments used for tuning are
+unchanged. The rounding error is about 101 dB below full scale, less than the
+recordings' own noise, so no dither is added. File names replace `#` with `s` for browser URLs. The app's playback
 engine is a browser adaptation, not a complete SFZ player.
 
 ### Optional voices
 
 The live preset includes four voices that are off by default (`set_cc20` to
 `set_cc23` are 0). This app includes all four, on by default, and each can be
-turned off. They add 161 FLAC files (about 30 MiB); pedal resonance reuses the
+turned off. They add 161 FLAC files; pedal resonance reuses the
 note recordings. Their regions keep the preset's key and velocity ranges,
 sample roots, tuning, volumes and `group_volume`, `rt_decay`, attack and
 `off_time`. Each voice plays at the level its controller sets at 127, where
@@ -74,5 +76,7 @@ notes, and only those that fit within the decoded-sample memory limit load.
 
 Reproduce the import with `python3 scripts/fetch-accurate-salamander.py` from the
 repository root. It downloads selected archive members with HTTP range requests,
-checks their original ZIP CRCs, and records SHA-256 checksums. Existing valid
-files are reused, and the full archive is not downloaded.
+checks their original ZIP CRCs, converts them with `ffmpeg`, and records SHA-256
+checksums of the converted files. `source/archive-members.json` describes the
+24-bit originals. Existing valid files are reused, and the full archive is not
+downloaded.

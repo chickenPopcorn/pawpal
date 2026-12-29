@@ -13,11 +13,11 @@ const pitches = Array.from({ length: 88 }, (_, i) => i + 21);
 const sourceLayers = Array.from({ length: 16 }, (_, i) => i + 1);
 
 describe("Accurate-Salamander instrument", () => {
-  it("uses the lossless 24-bit instrument and its source regions", () => {
+  it("uses the 16-bit instrument and its source regions", () => {
     expect(manifest).toMatchObject({
       name: "Accurate-Salamander Grand Piano",
       sampleRate: 48000,
-      bitDepth: 24,
+      bitDepth: 16,
       format: "FLAC",
       license: "CC-BY-3.0",
       amplitudeVelocityTracking: 98.5,
@@ -71,11 +71,12 @@ describe("Accurate-Salamander instrument", () => {
     for (const file of expected) {
       const info = manifest.files[file as keyof typeof manifest.files];
       expect(info.channels).toBe(2);
-      expect(info.bitDepth).toBe(24);
+      expect(info.bitDepth).toBe(16);
       expect(info.duration).toBeGreaterThan(0);
       expect(info.sampleRate).toBeGreaterThanOrEqual(40000);
       expect(info.sampleRate).toBeLessThanOrEqual(60000);
-      expect(info.bytes).toBe(
+      // Rounded to 16 bits, each is smaller than its 24-bit original.
+      expect(info.bytes).toBeLessThan(
         archive.files[file as keyof typeof archive.files].size,
       );
       expect(checksums[file as keyof typeof checksums]).toMatch(
