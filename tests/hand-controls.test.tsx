@@ -8,7 +8,9 @@ const fake = vi.hoisted(() => ({
   subscribe: vi.fn<(update: () => void) => () => void>(),
   notes: [] as Song["notes"],
   song: null as unknown as Song,
-  settings: { names: false },
+  settings: { names: false, mode: "listen" },
+  practice: { hit: new Set(), missed: new Set() },
+  transport: { playing: false },
   input: { down: new Set<number>() },
   position: 0,
   virtual: vi.fn(),
@@ -16,7 +18,15 @@ const fake = vi.hoisted(() => ({
 const view = vi.hoisted(() => ({
   draw: vi.fn(),
   dispose: vi.fn(),
-  keyAt: vi.fn(),
+  release: vi.fn(),
+}));
+vi.mock("../src/render", async (original) => ({
+  ...(await original<typeof import("../src/render")>()),
+  draw: (_canvas: unknown, opts: import("../src/render").PianoScene) =>
+    opts.waterfall?.paintKeys?.({
+      geometry: { keyHeight: 130, fall: 200, blackHeight: 80, apron: 40 },
+      lights: new Map(),
+    }),
 }));
 vi.mock("../src/session", () => ({ studio: fake }));
 vi.mock("../src/hands/scene", () => ({ scene: () => view }));
@@ -58,7 +68,13 @@ beforeEach(() => {
   box = document.createElement("div");
   document.body.append(box);
   root = createRoot(box);
-  props = { enabled: true, failed: false, onToggle: vi.fn() };
+  props = {
+    enabled: true,
+    failed: false,
+    onToggle: vi.fn(),
+    seconds: 5,
+    onRetry: vi.fn(),
+  };
   fake.notes = song.notes;
   fake.song = song;
   fake.position = 0;
@@ -84,10 +100,11 @@ it("offers the standard keyboard and a retry without leaving a stale picker", as
   expect(box.textContent).toContain("5 seconds");
   await render({ failed: true });
   expect(box.querySelector("[role=status]")?.textContent).toContain(
-    "Standard keyboard",
+    "3D unavailable",
   );
-  box.querySelector("button")!.click();
-  expect(props.onToggle).toHaveBeenCalledOnce();
+  box.querySelector<HTMLButtonElement>(".retry-piano")!.click();
+  expect(props.onRetry).toHaveBeenCalledOnce();
+  expect(props.onToggle).not.toHaveBeenCalled();
 });
 it("coalesces transport ticks and cancels a queued frame on pause", () => {
   let update = () => {};
@@ -114,28 +131,43 @@ it("coalesces transport ticks and cancels a queued frame on pause", () => {
   expect(stop).toHaveBeenCalledOnce();
 });
 it("draws the current position and releases the renderer on fallback", async () => {
-  const onFailure = vi.fn();
+  const onToggle = vi.fn();
   const mount = async () => {
     await act(async () => {
-      root.render(<Combined song={song} onFailure={onFailure} />);
+      root.render(
+        <Combined song={song} onToggle={onToggle} seconds={5} enabled={true} />,
+      );
       await vi.dynamicImportSettled();
     });
   };
   await mount();
   await vi.waitFor(() => expect(view.draw).toHaveBeenCalled());
-  const canvas = box.querySelector("canvas")!;
+  const canvas = box.querySelector<HTMLCanvasElement>(
+    "[data-testid=waterfall]",
+  )!;
   fake.position = 1.25;
   fake.notes = [song.notes[1]];
   await mount();
   expect(canvas.dataset.position).toBe("1.25");
   expect(view.draw).toHaveBeenLastCalledWith(
+    song,
+    expect.anything(),
     1.25,
-    new Set(["key1"]),
+    expect.objectContaining({
+      notes: [expect.objectContaining({ note: song.notes[1] })],
+    }),
+    true,
     fake.input.down,
-    false,
   );
-  canvas.dispatchEvent(new Event("webglcontextlost"));
-  expect(onFailure).toHaveBeenCalledOnce();
+  const before = view.draw.mock.calls.length;
+  await mount();
+  expect(view.draw.mock.calls).toHaveLength(before);
+  await act(async () => {
+    box.querySelector("canvas")!.dispatchEvent(new Event("webglcontextlost"));
+  });
+  expect(canvas.dataset.renderer).toBe("canvas");
+  expect(box.textContent).toContain("Retry 3D piano");
   await act(async () => root.render(null));
   expect(view.dispose).toHaveBeenCalledOnce();
+  expect(view.release).toHaveBeenCalledOnce();
 });

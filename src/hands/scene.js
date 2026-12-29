@@ -1,13 +1,8 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { surface, rig } from "./sculpture";
-import { keyDepth, pairedPose, prepare } from "./plan";
-import { noteName } from "../song";
+import { demonstration, instrument, prepare } from "./plan";
 const colors = ["#5ed5bd", "#af90ff"];
-// Frame the wrist below the front of the keys, leaving space for the
-// falling notes even in the short studio layout.
-const bottom = -4.32;
-const minWaterfall = 2.6;
 const angle = 0.21,
   cos = Math.cos(angle),
   sin = Math.sin(angle);
@@ -110,13 +105,8 @@ void main(){
   col=col/(1.+max(vec3(0.),col-.89)*.74);
   gl_FragColor=vec4(col,1.);
 }`;
-export function scene(canvas, overlay, song) {
-  const { width: W, keys, notes, plans } = prepare(song);
-  let H = 13,
-    top = H + bottom;
-  const screenX = (x) => x,
-    screenY = (y, z) => top - y * cos - z * sin;
-
+/** Retain one renderer and GL context until the waterfall itself unmounts. */
+export function scene(canvas) {
   const gl = new T.WebGLRenderer({
     canvas,
     alpha: false,
@@ -124,6 +114,32 @@ export function scene(canvas, overlay, song) {
     preserveDrawingBuffer: true,
   });
   gl.outputColorSpace = T.LinearSRGBColorSpace;
+  let current, instrumentScene;
+  return {
+    draw(song, ...args) {
+      if (song !== current) {
+        instrumentScene?.dispose();
+        instrumentScene = buildKeyboard(gl, canvas, song);
+        current = song;
+      }
+      return instrumentScene.draw(...args);
+    },
+    dispose() {
+      instrumentScene?.dispose();
+      gl.dispose();
+    },
+    release: () => gl.forceContextLoss(),
+  };
+}
+function buildKeyboard(gl, canvas, song) {
+  const { width: W, keys } = instrument(song);
+  let plans, plannedSource;
+  let bottom = -2;
+  let H = 13,
+    top = H + bottom;
+  const screenX = (x) => x,
+    screenY = (y, z) => top - y * cos - z * sin;
+
   const camera = new T.OrthographicCamera(-W / 2, W / 2, top, bottom, 0.1, 120);
   camera.position.set(W / 2, -sin * 30, cos * 30);
   camera.up.set(0, cos, sin);
@@ -149,64 +165,7 @@ export function scene(canvas, overlay, song) {
   const size = new T.Vector2(1, 1);
   const boxes = new Map();
 
-  const deck = make(1480, 900),
-    deckTex = new T.CanvasTexture(deck);
-  bg.background = deckTex;
-  const d = deck.getContext("2d"),
-    factor = deck.width / W;
-  const radial = (ctx, x, y, r, color) => {
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, color);
-    g.addColorStop(1, color.slice(0, 7) + "00");
-    ctx.fillStyle = g;
-    ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
-  };
-  function backdrop() {
-    // WebGL allocates immutable texture storage. Scale the drawing on the
-    // fixed canvas so orientation changes never upload a different size.
-    d.setTransform(factor, 0, 0, deck.height / H, 0, 0);
-    const grad = d.createLinearGradient(0, 0, 0, H);
-    [
-      [0, "#080c1b"],
-      [0.27, "#131a30"],
-      [0.34, "#080b16"],
-      [0.49, "#141c2c"],
-      [0.74, "#05080f"],
-      [1, "#0b1123"],
-    ].forEach(([p, color]) => grad.addColorStop(p, color));
-    d.fillStyle = grad;
-    d.fillRect(0, 0, W, H);
-    radial(d, W * 0.28, top - rail, 11, "#2fb5933b");
-    radial(d, W * 0.75, top - rail, 11, "#7554d745");
-    for (let i = 0; i <= W; i++) {
-      d.fillStyle = i % 7 ? "#aebde510" : "#bac4ff23";
-      d.fillRect(i, 0, 0.012, top - rail);
-    }
-    for (let i = 0; i < 440; i++) {
-      const a = Math.sin(i * 5789.821) * 7387,
-        b = Math.sin(i * 324.23) * 4755;
-      d.globalAlpha = 0.11 + 0.34 * (a - Math.floor(a));
-      d.fillStyle = "#d9e6fb";
-      d.fillRect(
-        (a - Math.floor(a)) * W,
-        (b - Math.floor(b)) * (top - rail),
-        0.018,
-        0.018,
-      );
-    }
-    d.globalAlpha = 1;
-    const stripe = (y, h, col) => {
-      d.fillStyle = col;
-      d.fillRect(0, top - y, W, h);
-    };
-    stripe(rail, 0.14, "#060711");
-    stripe(rail, 0.021, "#7d8baa");
-    stripe(rail - 0.06, 0.048, "#872a48");
-    stripe(-0.135, 0.22, "#01020b");
-    stripe(-0.4, 0.017, "#353f5d");
-    stripe(-0.47, 0.012, "#172138");
-    deckTex.needsUpdate = true;
-  }
+  bg.background = new T.Color(0.029, 0.047, 0.096);
   const instruments = [];
   for (const k of keys) {
     const mat = new T.ShaderMaterial({
@@ -237,7 +196,8 @@ export function scene(canvas, overlay, song) {
     instruments.push({ k, key, mat, z: key.position.z });
     bg.add(key);
   }
-  const hands = [0, 1].map((s) => {
+  const hands = [];
+  function createHand(s) {
     const surf = surface();
     const mat = new T.ShaderMaterial({
       side: T.DoubleSide,
@@ -255,57 +215,56 @@ export function scene(canvas, overlay, song) {
     mesh.frustumCulled = false;
     fg.add(mesh);
     return { ...surf, mesh, mat };
-  });
+  }
   gl.autoClear = false;
-  const o = overlay.getContext("2d");
-  function resize() {
+  function resize({ keyHeight, apron, fall }) {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = Math.max(1, Math.round(Math.min(2304, canvas.clientWidth * dpr)));
     const h = Math.max(
       1,
       Math.round((canvas.clientHeight * w) / Math.max(canvas.clientWidth, 1)),
     );
-    if (w === size.x && h === size.y) return;
+    if (w === size.x && h === size.y) return false;
     size.set(w, h);
-    H = Math.max(rail - bottom + minWaterfall, (W * h) / w);
-    top = H + bottom;
+    // Project the rail and front of the keybed onto the exact same
+    // boundaries used by the always-mounted input and notation canvas.
+    const units = rail / keyHeight;
+    bottom = -apron * units;
+    top = rail + fall * units;
+    H = top - bottom;
+    camera.bottom = bottom;
     camera.top = top;
     camera.updateProjectionMatrix();
     gl.setSize(w, h, false);
     target.setSize(w, h);
     S.setTransform(1, 0, 0, (shadow.height * W) / (H * shadow.width), 0, 0);
-    overlay.width = w;
-    overlay.height = h;
-    o.setTransform(w / W, 0, 0, h / H, 0, 0);
-    backdrop();
+    return true;
   }
-  function keyAt(x, y) {
-    const h = top - H * y;
-    if (h < -0.14 || h > rail) return;
-    return (
-      keys.find((k) => k.black && h > 2.08 && Math.abs(k.cx - x * W) <= k.w / 2)
-        ?.pitch ??
-      keys.find((k) => !k.black && Math.abs(k.cx - x * W) <= k.w / 2)?.pitch
-    );
-  }
-  function draw(t, selected, input, names) {
-    resize();
-    const plays = new Map(),
-      enabled = [false, false];
-    for (const n of notes) {
-      if (!selected.has(n.note.id)) continue;
-      enabled[n.s] = true;
-      if (t >= n.t - 0.042 && t < n.up + 0.068) plays.set(n.key, n);
-    }
+  let previous;
+  function draw({ geometry, lights }, t, source, listen, down) {
+    const resized = resize(geometry);
+    // Without hands, the keybed only changes at a press, release or resize.
+    if (
+      !resized &&
+      !source &&
+      previous &&
+      previous.size === lights.size &&
+      [...lights].every(
+        ([pitch, light]) =>
+          previous.get(pitch)?.color === light.color &&
+          previous.get(pitch)?.pressed === light.pressed,
+      )
+    )
+      return;
+    previous = source ? undefined : lights;
     S.fillStyle = "black";
     const ratio = shadow.width / W;
     S.fillRect(0, 0, shadow.width, H * ratio);
     for (const { k, key, mat, z } of instruments) {
-      const n = plays.get(k),
-        amount = n ? keyDepth(n, t) : 0;
-      key.position.z = z - 0.115 * amount;
-      mat.uniforms.light.value = input.has(k.pitch) ? 1 : amount;
-      if (n) mat.uniforms.tint.value = colorVec(n.s);
+      const light = lights.get(k.pitch);
+      key.position.z = z - (light?.pressed ? 0.115 : 0);
+      mat.uniforms.light.value = light?.pressed ? 1 : light ? 0.35 : 0;
+      if (light) mat.uniforms.tint.value.set(light.color).convertLinearToSRGB();
       if (k.black) {
         S.fillStyle = "#ff0000";
         S.shadowColor = "#fa0000";
@@ -318,159 +277,84 @@ export function scene(canvas, overlay, song) {
         );
       }
     }
-    const pair = pairedPose(plans, t);
-    hands.forEach(({ mesh, mat, resurface }, s) => {
-      const hand = enabled[s] && pair[s];
-      mesh.visible = !!hand;
-      if (!hand) return;
-      mesh.position.x = hand.x;
-      const frame = rig(hand);
-      resurface(frame);
-      const u = mat.uniforms;
-      hand.fingers.forEach(({ tip, hit }, i) => {
-        u.tips.value[i].set(...tip);
-        u.strikes.value[i] = hit;
-      });
-      S.shadowColor = "#00ca00";
-      S.shadowBlur = 14;
-      S.lineCap = "round";
-      S.strokeStyle = "#00aa00";
-      frame.digits.forEach((points) => {
-        S.lineWidth = 0.63 * ratio;
-        S.beginPath();
-        for (const p of points)
-          S.lineTo(
-            (screenX(mesh.position.x + p.x) + 0.1) * ratio,
-            (screenY(p.y, 0) + 0.11) * ratio,
-          );
-        S.stroke();
-      });
-      S.lineWidth = 2.9 * ratio;
-      S.beginPath();
-      S.moveTo(
-        screenX(mesh.position.x + 0.2 * frame.sign) * ratio,
-        screenY(-1.02, 0) * ratio,
-      );
-      S.lineTo(screenX(mesh.position.x + frame.wrist.x) * ratio, H * ratio);
-      S.stroke();
-    });
+    for (const hand of hands) if (hand) hand.mesh.visible = false;
+    let issue = false;
+    if (source) {
+      try {
+        if (plannedSource !== source) {
+          plans = prepare(song, source);
+          plannedSource = source;
+        }
+        const pair = demonstration(plans, t, listen, down);
+        for (const [side, hand] of pair.entries()) {
+          if (!hand) continue;
+          try {
+            const frame = rig(hand);
+            const { mesh, mat, resurface } = (hands[side] ??= createHand(side));
+            resurface(frame);
+            mesh.position.x = hand.x;
+            mesh.visible = true;
+            hand.fingers.forEach(({ tip, hit }, i) => {
+              mat.uniforms.tips.value[i].set(...tip);
+              mat.uniforms.strikes.value[i] = hit;
+            });
+            S.shadowColor = "#00ca00";
+            S.shadowBlur = 14;
+            S.lineCap = "round";
+            S.strokeStyle = "#00aa00";
+            frame.digits.forEach((points) => {
+              S.lineWidth = 0.63 * ratio;
+              S.beginPath();
+              for (const p of points)
+                S.lineTo(
+                  (screenX(mesh.position.x + p.x) + 0.1) * ratio,
+                  (screenY(p.y, 0) + 0.11) * ratio,
+                );
+              S.stroke();
+            });
+            S.lineWidth = 2.9 * ratio;
+            S.beginPath();
+            S.moveTo(
+              screenX(mesh.position.x + 0.2 * frame.sign) * ratio,
+              screenY(-1.02, 0) * ratio,
+            );
+            S.lineTo(
+              screenX(mesh.position.x + frame.wrist.x) * ratio,
+              H * ratio,
+            );
+            S.stroke();
+          } catch {
+            if (hands[side]) hands[side].mesh.visible = false;
+            issue = true;
+          }
+        }
+      } catch {
+        issue = true;
+      }
+    }
     S.shadowBlur = 0;
     shadowTex.needsUpdate = true;
-    gl.setRenderTarget(target);
+    const visible = hands.some((h) => h?.mesh.visible);
+    gl.setRenderTarget(visible ? target : null);
     gl.clear();
     gl.render(bg, camera);
-    gl.setRenderTarget(null);
-    gl.clear();
-    gl.render(screen, flat);
-    gl.clearDepth();
-    gl.render(fg, camera);
-    o.clearRect(0, 0, W, H);
-    const line = top - rail,
-      speed = line / 3;
-    o.save();
-    o.beginPath();
-    o.rect(0, 0, W, line);
-    o.clip();
-    for (const k of keys)
-      if (k.pitch % 12 === 0) {
-        o.fillStyle = "rgba(190,202,245,.54)";
-        o.font = "500 .34px system-ui";
-        o.textAlign = "center";
-        o.fillText("C" + (k.pitch / 12 - 1), screenX(k.cx), line - 0.16);
-      }
-    for (const n of notes) {
-      if (n.t > t + 3) break;
-      if (n.up < t) continue;
-      const start = n.t;
-      const color = colors[n.s];
-      const x = screenX(n.key.cx),
-        w = n.key.black ? 0.54 : 0.77;
-      const y = line - (start - t) * speed,
-        h = Math.max(0.15, (n.up - n.t) * speed - 0.045);
-      if (y < 0 || y - h > line) continue;
-      o.globalAlpha = selected.has(n.note.id) ? 1 : 0.2;
-      const g = o.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
-      g.addColorStop(0, color + "c0");
-      g.addColorStop(0.28, color);
-      g.addColorStop(1, color + "c8");
-      o.shadowColor = color + "ad";
-      o.shadowBlur = 5;
-      o.beginPath();
-      o.roundRect(x - w / 2, y - h, w, h, 0.12);
-      o.fillStyle = g;
-      o.fill();
-      o.shadowBlur = 0;
-      o.strokeStyle = "#ffffff88";
-      o.lineWidth = 0.014;
-      o.stroke();
-      const room = Math.min(y, line) - Math.max(y - h, 0);
-      const pixels = Math.min(size.x / W, size.y / H);
-      if (room * pixels > 9 && w * pixels > 8) {
-        const label =
-          names && room * pixels > 32 && w * pixels > 19
-            ? noteName(n.key.pitch)
-            : String(n.index + 1);
-        const font = Math.min(
-          13 / pixels,
-          room * 0.78,
-          (w * 1.3) / label.length,
-        );
-        o.fillStyle = "#171527";
-        o.textAlign = "center";
-        o.textBaseline = "middle";
-        o.font = "bold " + font + "px system-ui";
-        o.fillText(label, x, Math.min(y, line) - room / 2);
-      }
+    if (visible) {
+      gl.setRenderTarget(null);
+      gl.clear();
+      gl.render(screen, flat);
+      gl.clearDepth();
+      gl.render(fg, camera);
     }
-    o.globalAlpha = 1;
-    const fade = o.createLinearGradient(0, 0, 0, 0.67);
-    fade.addColorStop(0, "#080c1bea");
-    fade.addColorStop(1, "#080c1b00");
-    o.fillStyle = fade;
-    o.fillRect(0, 0, W, 0.7);
-    o.restore();
-    for (const [k, n] of plays) {
-      const x = screenX(k.cx),
-        color = colors[n.s],
-        a = keyDepth(n, t);
-      o.globalAlpha = a;
-      radial(o, x, line, 0.84, color + "a5");
-      for (let i = 0; i < 2; i++) {
-        o.save();
-        o.translate(x, line);
-        o.scale(i ? 0.28 : 1.26, i ? 0.24 : 0.058);
-        radial(o, 0, 0, 1, "#fffbedfc");
-        o.restore();
-      }
-      for (let i = 0; i < 16; i++) {
-        const p = ((t - n.t) * 1.94 + i * 0.196) % 1,
-          dx = 0.4 * Math.sin(i * 14.1) * p;
-        if (p < 0) continue;
-        o.fillStyle = i % 2 ? "#ffffff" : color;
-        o.globalAlpha = (1 - p) * a;
-        o.beginPath();
-        o.arc(
-          x + dx,
-          line - p * (0.74 + 0.36 * Math.cos(2 * i)),
-          0.013 + (i % 4) * 0.006,
-          0,
-          7,
-        );
-        o.fill();
-      }
-      o.globalAlpha = 1;
-    }
+    return issue;
   }
   function dispose() {
-    for (const item of [...instruments, ...hands]) item.mat.dispose();
+    for (const item of [...instruments, ...hands]) item?.mat.dispose();
     for (const geo of boxes.values()) geo.dispose();
-    for (const hand of hands) hand.geometry.dispose();
+    for (const hand of hands) hand?.geometry.dispose();
     quad.material.dispose();
     quad.geometry.dispose();
-    deckTex.dispose();
     shadowTex.dispose();
     target.dispose();
-    gl.dispose();
   }
-  return { draw, dispose, keyAt };
+  return { draw, dispose };
 }

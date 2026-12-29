@@ -117,17 +117,25 @@ an octave lower. **Show guide** switches to
 the color-coded scrolling view with note names and available fingering. **Show score** returns without moving playback.
 The lesson and recital books keep the guided view.
 
-In **Listen**, _River Flows in You_ and _Summer_ also offer **3D hands**.
-The hands demonstrate suggested fingering with three seconds of upcoming
-notes. Each wrist stays in place until the next notes require a new position.
-A finger may lift before a sound ends to prepare the next key. The recorded
-playback timing stays the same. Turn off **3D hands** to return to the
-standard waterfall. This view also returns automatically in the other
-practice modes or when 3D rendering is unavailable.
+Every song opens with the dark waterfall and piano. Teal notes are for
+the left hand and lavender notes are for the right. Lessons show five
+seconds ahead. _River Flows in You_ and _Summer_ keep their three-second preview.
 
-On a phone, open **Library & calendar** to change pieces. **Fingering & details**
-shows the starting positions and credits. With reduced motion enabled,
-the 3D demo starts off. Turn it on to watch the hands.
+**3D hands** starts off. Turn it on above the waterfall in any practice mode.
+The switch remembers your choice until you reload. Switching hands on or off
+keeps your position, speed, mode and loop. In Listen the hands demonstrate
+the supplied fingering. In Wait for me and Rhythm they hover until you play.
+A held target alone does not press a key. A finger can lift before a sustained
+note stops sounding.
+
+When a part lacks fingering, the piano still works. The switch explains when
+no demonstration is available. If just one hand cannot reach a chord, its
+animation skips that passage. The teacher duet never gets a student hand.
+If the graphics renderer is unavailable, keep playing on the same keyboard
+or choose **Retry 3D piano**. Reduced motion disables the sparkles.
+
+On a phone, _River Flows in You_ and _Summer_ have **Library & calendar**
+and **Fingering & details** controls for the song list and starting positions.
 
 The engraved view uses VexFlow with the local Bravura font. The guide stays
 available if the renderer or font fails to load. Both views use the same song
@@ -157,7 +165,7 @@ Play brings the score and piano into view. The starting hand guide stays just ab
 **Full screen & play** starts the current practice mode in **Waterfall** the first
 time. Switch to **Sheet music** for one enlarged line of music. In Wait for me
 and Rhythm, you can play the compact keyboard below the score. Switch back to
-Waterfall for the falling notes and, in Listen on supported pieces, the 3D hands.
+Waterfall for the falling notes and optional 3D hands.
 
 Both views share the same position, speed, hand selection and loop. Drag the
 bottom slider to seek within the song or active loop. **More** opens the other

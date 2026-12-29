@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { hasCombined, prepare, pairedPose, keyDepth } from "../src/hands/plan";
+import {
+  hasCombined,
+  prepare,
+  pairedPose,
+  demonstration,
+  keyDepth,
+} from "../src/hands/plan";
 import type { Note, Song, Finger } from "../src/song";
 
 function event(
@@ -40,7 +46,7 @@ function batch(notes: Note[]): Song {
   };
 }
 describe("Combined motion", () => {
-  it("applies only to the two requested scores", () => {
+  it("keeps compact movie layout separate from hand availability", () => {
     const s = batch([]);
     expect(hasCombined(s)).toBe(false);
     for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
@@ -97,15 +103,78 @@ describe("Combined motion", () => {
     expect(pairedPose(plans, 0.41)).toEqual(before);
     expect(s).toEqual(copy);
   });
-  it("rejects missing or conflicting assignments so the standard keyboard can take over", () => {
-    expect(() =>
-      prepare(batch([{ ...event(60, 0, 3), finger: undefined }])),
-    ).toThrow("Missing finger");
-    expect(() => prepare(batch([event(60, 0, 2), event(65, 0, 2)]))).toThrow(
-      "Two attacks",
-    );
-    expect(() => prepare(batch([event(48, 0, 1), event(88, 0, 5)]))).toThrow(
-      "Unplayable chord",
-    );
+  it("isolates missing, conflicting and unreachable assignments by hand and onset", () => {
+    for (const broken of [
+      [{ ...event(60, 0, 3), finger: undefined }],
+      [event(60, 0, 2), event(65, 0, 2)],
+      [event(48, 0, 1), event(88, 0, 5)],
+    ]) {
+      const s = batch([...broken, event(48, 0, 5, "left"), event(64, 1, 3)]);
+      const original = structuredClone(s);
+      const plan = prepare(s);
+      expect(plan.gaps).toHaveLength(1);
+      const [left, right] = demonstration(plan, 0, true, new Set());
+      expect(left).toBeDefined();
+      expect(right).toBeUndefined();
+      expect(demonstration(plan, 1, true, new Set())[1]).toBeDefined();
+      expect(s).toEqual(original);
+    }
+  });
+  it("uses one gate for offset chord members and hovers until a real press", () => {
+    const plan = prepare(batch([event(60, 0, 1), event(64, 0.0005, 3)]));
+    expect(plan.plans[1].frames).toHaveLength(1);
+    const fingers = demonstration(plan, 0, false, new Set([60]))[1]!.fingers;
+    expect(fingers[0].hit).toBe(1);
+    expect(fingers[2].hit).toBe(0);
+    expect(fingers[2].tip[2]).toBeGreaterThan(fingers[2].radius);
+    expect(demonstration(plan, 0, true, new Set())[1]!.fingers[2].hit).toBe(1);
+  });
+});
+
+describe("waterfall key states", () => {
+  it("never lights a Wait target as pressed until input arrives", async () => {
+    const { keyLights } = await import("../src/render");
+    const targets = new Map([[60, event(60, 0, 1)]]);
+    const hands = new Map([[2, "right"]]);
+    const lights = keyLights(new Map(), targets, hands, new Set(), 0);
+    expect(lights.size).toBe(0);
+    const held = keyLights(new Map(), targets, hands, new Set([60, 61]), 0, 61);
+    expect(held.get(60)?.pressed).toBe(true);
+    expect(held.get(61)?.color).not.toBe(held.get(60)?.color);
+    const pedal = keyLights(targets, undefined, hands, new Set(), 0.5);
+    expect(pedal.get(60)?.pressed).toBe(false);
+  });
+  it("shares touch boundaries for black and white keys on tall and short screens", async () => {
+    const { waterfallGeometry, pianoKeyAt, keyLayout, range } =
+      await import("../src/render");
+    const s = batch([event(48, 0, 5, "left"), event(96, 1, 2)]);
+    const keys = keyLayout(...range(s));
+    for (const [width, height] of [
+      [300, 620],
+      [556, 164],
+      [830, 255],
+      [1390, 694],
+    ]) {
+      const layout = waterfallGeometry(height, width * keys[0].width);
+      expect(layout.keyHeight).toBeGreaterThanOrEqual(
+        height >= 300 && width > 700 ? 132 : 96,
+      );
+      for (const k of keys) {
+        const x = k.x + k.width / 2;
+        expect(
+          pianoKeyAt(
+            s,
+            x,
+            layout.fall + layout.keyHeight * (k.black ? 0.35 : 0.84),
+            height,
+            width,
+          ),
+        ).toEqual(k.pitch);
+        expect(
+          pianoKeyAt(s, x, layout.fall - 1, height, width),
+        ).toBeUndefined();
+        expect(pianoKeyAt(s, x, height - 1, height, width)).toBeUndefined();
+      }
+    }
   });
 });

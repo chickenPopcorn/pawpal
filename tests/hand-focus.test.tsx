@@ -16,7 +16,7 @@ vi.mock("../src/session", () => session);
 // Focus management does not require a graphics context or audio hardware.
 vi.mock("../src/SheetTimeline", () => ({ SheetTimeline: () => null }));
 vi.mock("../src/hands/scene", () => ({
-  scene: () => ({ draw: vi.fn(), dispose: vi.fn() }),
+  scene: () => ({ draw: vi.fn(), dispose: vi.fn(), release: vi.fn() }),
 }));
 vi.mock("../src/render", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/render")>()),
@@ -58,11 +58,14 @@ it("keeps keyboard focus in the studio when hand actions replace their own contr
     await act(async () =>
       root.render(<App userId="test" email="" onSignOut={vi.fn()} />),
     );
-    const watch = el.querySelector<HTMLButtonElement>(".watch-hands")!;
+    const watch = el.querySelector<HTMLButtonElement>(".combined-toggle")!;
+    expect(watch.getAttribute("aria-pressed")).toBe("false");
     watch.focus();
     await act(async () => watch.click());
     expect(document.activeElement).toBe(el.querySelector(".combined-toggle"));
     expect(studio.playing).toBe(false);
+    expect(studio.settings.mode).toBe("wait");
+    expect(watch.getAttribute("aria-pressed")).toBe("true");
   } finally {
     await act(async () => root.unmount());
     el.remove();

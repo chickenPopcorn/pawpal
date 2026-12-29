@@ -70,15 +70,48 @@ export function range(song: Song): [number, number] {
   ranges.set(song, result);
   return result;
 }
-export function pianoKeyAt(song: Song, x: number, y: number, height: number) {
-  const top = height - KEYBOARD_HEIGHT;
-  if (y < top || y > height || x < 0 || x > 1) return undefined;
+/** One geometry for drawing, camera projection and pointer input. */
+export function waterfallGeometry(height: number, whiteWidth: number) {
+  const keyHeight = Math.min(
+    height,
+    Math.max(96, Math.min(288, height * 0.36, whiteWidth * 6.25)),
+  );
+  const apron = Math.min(
+    keyHeight * 0.58,
+    Math.max(0, (height - keyHeight) * 0.25),
+  );
+  return {
+    keyHeight,
+    blackHeight: keyHeight * 0.614,
+    fall: height - keyHeight - apron,
+    apron,
+  };
+}
+export function pianoKeyAt(
+  song: Song,
+  x: number,
+  y: number,
+  height: number,
+  waterfallWidth?: number,
+) {
   const keys = keyLayout(...range(song));
+  const {
+    fall: top,
+    blackHeight,
+    keyHeight,
+  } = waterfallWidth
+    ? waterfallGeometry(height, waterfallWidth * keys[0].width)
+    : {
+        fall: height - KEYBOARD_HEIGHT,
+        blackHeight: BLACK_KEY_HEIGHT,
+        keyHeight: KEYBOARD_HEIGHT,
+      };
+  if (y < top || y > top + keyHeight || x < 0 || x > 1) return undefined;
   return (
     keys.find(
       (key) =>
         key.black &&
-        y < top + BLACK_KEY_HEIGHT &&
+        y < top + blackHeight &&
         x >= key.x &&
         x < key.x + key.width,
     ) || keys.find((key) => !key.black && x >= key.x && x < key.x + key.width)
@@ -97,26 +130,54 @@ export function keyboardColors(
   c: CanvasRenderingContext2D,
   top: number,
   dpr: number,
+  waterfall?: ReturnType<typeof waterfallGeometry>,
 ) {
-  const key = `${top}:${dpr}`;
+  const key = `${top}:${dpr}:${waterfall?.keyHeight ?? "compact"}`;
   const cached = keyboardPaints.get(c);
   if (cached?.key === key) return cached;
-  const white = c.createLinearGradient(0, top, 0, top + KEYBOARD_HEIGHT);
-  [
-    [0, "#e6e5e1"],
-    [0.12, "#fffefa"],
-    [0.7, "#ffffff"],
-    [0.94, "#f2f1ec"],
-    [1, "#d7d6d0"],
-  ].forEach(([stop, color]) => white.addColorStop(Number(stop), String(color)));
-  const black = c.createLinearGradient(0, top, 0, top + BLACK_KEY_HEIGHT);
-  [
-    [0, "#4c4f59"],
-    [0.1, "#333640"],
-    [0.65, "#1a1d25"],
-    [0.86, "#292d37"],
-    [1, "#101219"],
-  ].forEach(([stop, color]) => black.addColorStop(Number(stop), String(color)));
+  const white = c.createLinearGradient(
+    0,
+    top,
+    0,
+    top + (waterfall?.keyHeight ?? KEYBOARD_HEIGHT),
+  );
+  (waterfall
+    ? ([
+        [0, "#6f7d99"],
+        [0.2, "#aeb6cd"],
+        [0.8, "#e6e8f3"],
+        [1, "#f0f1fb"],
+      ] as const)
+    : ([
+        [0, "#e6e5e1"],
+        [0.12, "#fffefa"],
+        [0.7, "#ffffff"],
+        [0.94, "#f2f1ec"],
+        [1, "#d7d6d0"],
+      ] as const)
+  ).forEach(([stop, color]) => white.addColorStop(Number(stop), String(color)));
+  const black = c.createLinearGradient(
+    0,
+    top,
+    0,
+    top + (waterfall?.blackHeight ?? BLACK_KEY_HEIGHT),
+  );
+  (waterfall
+    ? ([
+        [0, "#060810"],
+        [0.82, "#222738"],
+        [0.94, "#111522"],
+        [0.96, "#a9b8d8"],
+        [1, "#151923"],
+      ] as const)
+    : ([
+        [0, "#4c4f59"],
+        [0.1, "#333640"],
+        [0.65, "#1a1d25"],
+        [0.86, "#292d37"],
+        [1, "#101219"],
+      ] as const)
+  ).forEach(([stop, color]) => black.addColorStop(Number(stop), String(color)));
   const paint = { key, white, black };
   keyboardPaints.set(c, paint);
   return paint;
@@ -170,10 +231,50 @@ export function fittedSize(
   const { width } = noteLabel(c, text, size, weight);
   return width > maxWidth ? (size * maxWidth) / width : size;
 }
+export type KeyboardFrame = {
+  geometry: ReturnType<typeof waterfallGeometry>;
+  lights: Map<number, { color: string; pressed: boolean }>;
+};
+const darkHands = { left: "#5ed5bd", right: "#af90ff" };
+/** Shared by the fallback keys, WebGL keys and the strike effects. */
+export function keyLights(
+  listening: ReadonlyMap<number, Note>,
+  targets: ReadonlyMap<number, Note> | undefined,
+  hands: ReadonlyMap<number, string>,
+  down: ReadonlySet<number>,
+  time: number,
+  wrongPitch?: number,
+) {
+  const lights: KeyboardFrame["lights"] = new Map();
+  for (const [pitch, n] of listening)
+    lights.set(pitch, {
+      color: hands.get(n.track) === "left" ? darkHands.left : darkHands.right,
+      pressed: n.end > time,
+    });
+  for (const pitch of down) {
+    const target = targets?.get(pitch);
+    const color = target
+      ? hands.get(target.track) === "left"
+        ? darkHands.left
+        : darkHands.right
+      : pitch === wrongPitch
+        ? "#ff886c"
+        : "#879cff";
+    lights.set(pitch, { color, pressed: true });
+  }
+  return lights;
+}
+
 /** What the waterfall and keyboard show. */
 export interface PianoScene {
   /** Fit the playable part to a compact dock under the fullscreen score. */
   keysOnly?: boolean;
+  waterfall?: {
+    seconds: number;
+    reducedMotion: boolean;
+    hands?: boolean;
+    paintKeys?: (frame: KeyboardFrame) => boolean;
+  };
   song: Song;
   /** The notes of the hands being practiced. */
   notes: Note[];
@@ -202,6 +303,7 @@ export function draw(
     listen,
     duet = [],
     keysOnly = false,
+    waterfall,
   }: PianoScene,
 ) {
   const rect = canvas.getBoundingClientRect(),
@@ -218,17 +320,51 @@ export function draw(
   const c = canvas.getContext("2d");
   if (!c) return;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const keyHeight = KEYBOARD_HEIGHT,
-    fall = height - keyHeight,
-    px = fall / 5,
-    [min, max] = range(song),
-    keys = keyLayout(min, max),
+  const keys = keyLayout(...range(song));
+  const layout = waterfallGeometry(height, width * keys[0].width);
+  const keyHeight = waterfall ? layout.keyHeight : KEYBOARD_HEIGHT,
+    fall = waterfall ? layout.fall : height - keyHeight,
+    seconds = waterfall?.seconds ?? 5,
+    px = fall / seconds,
     geometry = new Map(keys.map((k) => [k.pitch, k]));
-  c.fillStyle = "#eeedf5";
-  c.fillRect(0, 0, width, fall);
+  if (waterfall) {
+    c.clearRect(0, 0, width, height);
+    const sky = c.createLinearGradient(0, 0, width, 0);
+    sky.addColorStop(0, "#0a1020");
+    sky.addColorStop(0.28, "#112c35");
+    sky.addColorStop(0.51, "#111628");
+    sky.addColorStop(0.75, "#211d43");
+    sky.addColorStop(1, "#0b1123");
+    c.fillStyle = sky;
+    c.fillRect(0, 0, width, fall);
+    const haze = c.createLinearGradient(0, 0, 0, fall);
+    haze.addColorStop(0, "#070c19d9");
+    haze.addColorStop(1, "#080f2100");
+    c.fillStyle = haze;
+    c.fillRect(0, 0, width, fall);
+    c.font = "600 11px system-ui";
+    c.fillStyle = "#9ba9ce";
+    c.textAlign = "center";
+    for (const key of keys)
+      if (key.pitch % 12 === 0 && !key.black)
+        c.fillText(
+          noteName(key.pitch),
+          Math.min(width - 11, Math.max(11, (key.x + key.width / 2) * width)),
+          fall - 6,
+        );
+  } else {
+    c.fillStyle = "#eeedf5";
+    c.fillRect(0, 0, width, fall);
+  }
   for (const k of keys)
     if (!k.black) {
-      c.strokeStyle = k.pitch % 12 === 0 ? "#cfccdf" : "#e2dfec";
+      c.strokeStyle = waterfall
+        ? k.pitch % 12 === 0
+          ? "#b6c6ef29"
+          : "#bac4ff10"
+        : k.pitch % 12 === 0
+          ? "#cfccdf"
+          : "#e2dfec";
       c.beginPath();
       c.moveTo(k.x * width, 0);
       c.lineTo(k.x * width, fall);
@@ -257,11 +393,17 @@ export function draw(
   // Keep the work bounded even at extreme tempos or small written note units.
   for (let i = 0; i < 128; i++) {
     const t = clock.time(beat + leadIn);
-    if (t > position + 5) break;
+    if (t > position + seconds) break;
     const y = fall - (t - position) * px;
     const bar = meter.at(beat);
     const barStart = beat >= 0 && Math.abs(beat - bar.start) < 1e-9;
-    c.strokeStyle = barStart ? "#c4bdd6" : "#dcd8e8";
+    c.strokeStyle = waterfall
+      ? barStart
+        ? "#b6c6ef25"
+        : "#bac4ff0c"
+      : barStart
+        ? "#c4bdd6"
+        : "#dcd8e8";
     c.beginPath();
     c.moveTo(0, y);
     c.lineTo(width, y);
@@ -300,7 +442,7 @@ export function draw(
   const collect = (n: Note, active: boolean) => {
     if (rendered.size >= MAX_VISIBLE_NOTES) return;
     const k = geometry.get(n.pitch);
-    if (!k || n.end < position || n.start > position + 5) return;
+    if (!k || n.end < position || n.start > position + seconds) return;
     const hand = hands.get(n.track);
     const shape = `${active}:${n.pitch}:${n.start}:${n.end}:${hand}`;
     if (rendered.has(shape)) return;
@@ -314,7 +456,8 @@ export function draw(
       listen &&
       n.start <= position &&
       n.soundEnd > position &&
-      !listening.has(n.pitch)
+      (!listening.has(n.pitch) ||
+        (waterfall && listening.get(n.pitch)!.start < n.start))
     )
       listening.set(n.pitch, n);
     collect(n, true);
@@ -331,7 +474,11 @@ export function draw(
   const duetNotes: Note[] = [];
   for (const n of duet) {
     if (rendered.size >= MAX_VISIBLE_NOTES) break;
-    if (!geometry.has(n.pitch) || n.end < position || n.start > position + 5)
+    if (
+      !geometry.has(n.pitch) ||
+      n.end < position ||
+      n.start > position + seconds
+    )
       continue;
     const shape = `duet:${n.pitch}:${n.start}:${n.end}`;
     if (rendered.has(shape)) continue;
@@ -348,16 +495,35 @@ export function draw(
   const drawNote = (n: Note, active: boolean) => {
     const k = geometry.get(n.pitch)!;
     const hand = hands.get(n.track);
-    const color = hand === "left" ? leftColor : rightColor;
-    const h = Math.max(8, (n.end - n.start) * px),
+    const color = waterfall
+      ? hand === "left"
+        ? darkHands.left
+        : darkHands.right
+      : hand === "left"
+        ? leftColor
+        : rightColor;
+    const h = Math.max(8, (n.end - n.start) * px - (waterfall ? 2 : 0)),
       y = fall - (n.start - position) * px - h,
-      x = k.x * width + 2,
-      w = Math.max(3, k.width * width - 4);
+      inset = waterfall ? Math.min(k.width * width * 0.115, 9) : 2,
+      x = k.x * width + inset,
+      w = Math.max(3, k.width * width - inset * 2);
     const missed = active && practice.missed.has(n.id);
     c.fillStyle = missed ? "#d79883" : color;
+    if (waterfall && !missed && noteShadows) {
+      const gloss = c.createLinearGradient(x, 0, x + w, 0);
+      gloss.addColorStop(0, color + "be");
+      gloss.addColorStop(0.28, color);
+      gloss.addColorStop(0.76, color);
+      gloss.addColorStop(1, color + "cc");
+      c.fillStyle = gloss;
+    }
     const alpha = active ? (practice.hit.has(n.id) ? 0.55 : 1) : 0.5;
     c.globalAlpha = alpha;
-    c.shadowColor = noteShadows ? "#3d30551c" : "transparent";
+    c.shadowColor = noteShadows
+      ? waterfall
+        ? color + "9c"
+        : "#3d30551c"
+      : "transparent";
     c.shadowBlur = noteShadows ? 3 * dpr : 0;
     c.shadowOffsetX = 0;
     c.shadowOffsetY = noteShadows ? 1.5 * dpr : 0;
@@ -367,15 +533,17 @@ export function draw(
     c.shadowColor = "transparent";
     c.shadowBlur = 0;
     c.shadowOffsetY = 0;
-    c.strokeStyle = missed
-      ? "#b57964"
-      : hand === "left"
-        ? "#548c80"
-        : "#8f73b3";
+    c.strokeStyle = waterfall
+      ? "#ffffff70"
+      : missed
+        ? "#b57964"
+        : hand === "left"
+          ? "#548c80"
+          : "#8f73b3";
     c.lineWidth = 1;
     c.stroke();
     if (active && expected?.ids.has(n.id)) {
-      c.strokeStyle = palette.accent;
+      c.strokeStyle = waterfall ? "#ffedac" : palette.accent;
       c.lineWidth = 2;
       c.stroke();
     }
@@ -491,68 +659,96 @@ export function draw(
     const right = width - 7 - label.width;
     const left = clear(7) ? 7 : clear(right) ? right : undefined;
     if (left === undefined) {
-      c.fillStyle = "#eeedf5";
+      c.fillStyle = waterfall ? "#101628" : "#eeedf5";
       c.globalAlpha = 0.9;
       c.beginPath();
       c.roundRect(4, top, label.width + 6, bottom - top, 4);
       c.fill();
       c.globalAlpha = 1;
     }
-    c.fillStyle = labelColor;
+    c.fillStyle = waterfall ? "#b6c4de" : labelColor;
     c.textAlign = "left";
     c.fillText(text, left ?? 7, y);
   }
   c.restore();
-  const paints = keyboardColors(c, fall, dpr);
-  c.fillStyle = "#24252c";
-  c.fillRect(0, fall, width, keyHeight);
+  const paints = keyboardColors(c, fall, dpr, waterfall ? layout : undefined);
+  const recent = practice.feedback?.at(-1);
+  const lights = keyLights(
+    listening,
+    expected?.targets,
+    hands,
+    input.down,
+    position,
+    recent?.kind === "wrong" ? recent.pitch : undefined,
+  );
+  const enhanced = waterfall?.paintKeys?.({ geometry: layout, lights });
+  if (!enhanced) {
+    c.fillStyle = waterfall ? "#090f20" : "#24252c";
+    c.fillRect(0, fall, width, height - fall);
+  }
   const drawKey = (k: ReturnType<typeof keyLayout>[number]) => {
     const x = k.x * width,
       w = k.width * width,
-      h = k.black ? BLACK_KEY_HEIGHT : keyHeight;
+      h = k.black
+        ? waterfall
+          ? layout.blackHeight
+          : BLACK_KEY_HEIGHT
+        : keyHeight;
     const heard = listening.get(k.pitch);
     const target = expected?.targets.get(k.pitch);
     const hand = hands.get((heard || target)?.track ?? -1);
-    const color = hand === "left" ? leftColor : rightColor;
+    const color = waterfall
+      ? hand === "left"
+        ? darkHands.left
+        : darkHands.right
+      : hand === "left"
+        ? leftColor
+        : rightColor;
     const textColor = hand === "left" ? leftText : rightText;
-    c.fillStyle = input.down.has(k.pitch)
-      ? palette.accent
-      : heard
-        ? color
-        : k.black
-          ? paints.black
-          : paints.white;
-    if (k.black) {
-      c.save();
-      c.shadowColor = "#13172255";
-      c.shadowBlur = 5;
-      c.shadowOffsetY = 3;
-      keyOutline(c, x, fall, w, h, 4);
-      c.fill();
-      c.restore();
-      c.strokeStyle = "#0d1017";
-      c.lineWidth = 1;
-      keyOutline(c, x + 0.5, fall + 0.5, w - 1, h - 1, 3.5);
-      c.stroke();
-      c.fillStyle = "#00000026";
-      keyOutline(c, x + 1, fall + h - 8, w - 2, 7, 3);
-      c.fill();
-      c.strokeStyle = "#ffffff2b";
-      c.beginPath();
-      c.moveTo(x + 2, fall + 2);
-      c.lineTo(x + w - 2, fall + 2);
-      c.stroke();
-    } else {
-      c.fillRect(x, fall, w, h);
-      c.fillStyle = "#0000000b";
-      c.fillRect(x + 1, fall + h - 6, w - 2, 5);
-      c.strokeStyle = "#c6c5c0";
-      c.lineWidth = 1;
-      c.strokeRect(x + 0.5, fall + 0.5, w - 1, h - 1);
+    const light = lights.get(k.pitch);
+    if (!enhanced) {
+      c.fillStyle =
+        waterfall && light
+          ? light.color
+          : input.down.has(k.pitch)
+            ? palette.accent
+            : heard
+              ? color
+              : k.black
+                ? paints.black
+                : paints.white;
+      if (k.black) {
+        c.save();
+        c.shadowColor = "#13172255";
+        c.shadowBlur = 5;
+        c.shadowOffsetY = 3;
+        keyOutline(c, x, fall, w, h, 4);
+        c.fill();
+        c.restore();
+        c.strokeStyle = "#0d1017";
+        c.lineWidth = 1;
+        keyOutline(c, x + 0.5, fall + 0.5, w - 1, h - 1, 3.5);
+        c.stroke();
+        c.fillStyle = "#00000026";
+        keyOutline(c, x + 1, fall + h - 8, w - 2, 7, 3);
+        c.fill();
+        c.strokeStyle = "#ffffff2b";
+        c.beginPath();
+        c.moveTo(x + 2, fall + 2);
+        c.lineTo(x + w - 2, fall + 2);
+        c.stroke();
+      } else {
+        c.fillRect(x, fall, w, h);
+        c.fillStyle = "#0000000b";
+        c.fillRect(x + 1, fall + h - 6, w - 2, 5);
+        c.strokeStyle = waterfall ? "#343949" : "#c6c5c0";
+        c.lineWidth = 1;
+        c.strokeRect(x + 0.5, fall + 0.5, w - 1, h - 1);
+      }
     }
     if (target && !input.down.has(k.pitch)) {
       c.fillStyle = color;
-      c.globalAlpha = 0.5;
+      c.globalAlpha = waterfall ? 1 : 0.5;
       c.fillRect(x + 1, fall, w - 2, 8);
       c.globalAlpha = 1;
     }
@@ -562,26 +758,48 @@ export function draw(
       c.arc(x + w - 8, fall + h - 11, 3, 0, Math.PI * 2);
       c.fill();
     }
+    if (waterfall?.hands && enhanced && !target) return;
     const fingerNote = target || heard;
     const finger = fingerNote && suggestedFinger(fingerNote, hand ?? "off");
     if (finger && w > 18) {
       c.fillStyle =
-        input.down.has(k.pitch) || k.black || heard ? "#fff" : textColor;
+        waterfall && light
+          ? "#17182e"
+          : input.down.has(k.pitch) || k.black || heard
+            ? "#fff"
+            : textColor;
       c.font = `700 14px ${scoreFont}`;
       c.textAlign = "center";
-      c.fillText(String(finger), x + w / 2, fall + (k.black ? 48 : h - 15));
+      c.fillText(
+        String(finger),
+        x + w / 2,
+        fall + (k.black ? Math.min(48, h - 9) : h - (waterfall ? 9 : 15)),
+      );
     }
     if (names && (fingerNote || input.down.has(k.pitch)) && w > 18) {
       const name = noteName(k.pitch),
         size = fittedSize(c, name, 12, 700, w - 4);
       if (size >= MIN_LABEL) {
         c.fillStyle =
-          input.down.has(k.pitch) || k.black || heard ? "#fff" : textColor;
+          waterfall && light
+            ? "#17182e"
+            : input.down.has(k.pitch) || k.black || heard
+              ? "#fff"
+              : textColor;
         c.font = `700 ${size}px ${scoreFont}`;
         c.textAlign = "center";
-        c.fillText(name, x + w / 2, fall + (k.black ? 26 : h - 35));
+        c.fillText(
+          name,
+          x + w / 2,
+          fall +
+            (k.black
+              ? 26
+              : waterfall
+                ? Math.max(h * 0.614 + 12, h - 35)
+                : h - 35),
+        );
       }
-    } else if (!k.black && k.pitch % 12 === 0 && w > 12) {
+    } else if (!waterfall && !k.black && k.pitch % 12 === 0 && w > 12) {
       const name = noteName(k.pitch),
         size = fittedSize(c, name, 12, 400, w - 4);
       if (size >= MIN_LABEL) {
@@ -594,10 +812,35 @@ export function draw(
   };
   keys.filter((k) => !k.black).forEach(drawKey);
   keys.filter((k) => k.black).forEach(drawKey);
-  c.strokeStyle = palette.accent;
+  c.strokeStyle = waterfall ? "#7987aa" : palette.accent;
   c.lineWidth = 2;
   c.beginPath();
   c.moveTo(0, fall);
   c.lineTo(width, fall);
   c.stroke();
+  if (waterfall) {
+    for (const [pitch, light] of lights) {
+      const key = geometry.get(pitch);
+      if (!key || !light.pressed) continue;
+      const x = (key.x + key.width / 2) * width;
+      const glow = c.createRadialGradient(x, fall, 0, x, fall, 32);
+      glow.addColorStop(0, "#ffffffeb");
+      glow.addColorStop(0.2, light.color + "aa");
+      glow.addColorStop(1, light.color + "00");
+      c.fillStyle = glow;
+      c.fillRect(x - 32, fall - 32, 64, 64);
+      if (!waterfall.reducedMotion) {
+        c.fillStyle = "#ffffffb0";
+        for (let i = 0; i < 10; i++) {
+          const p = (position * 1.9 + i * 0.196) % 1;
+          c.fillRect(
+            x + Math.sin(i * 14.1) * p * 16,
+            fall - p * (24 + 10 * Math.cos(i * 2)),
+            1.6,
+            1.6,
+          );
+        }
+      }
+    }
+  }
 }

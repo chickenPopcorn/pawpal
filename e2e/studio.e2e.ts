@@ -230,7 +230,7 @@ test("Play reveals the first left-hand target and Wait gives pitch guidance at l
   await page.goto("/");
   await page.locator(".play").click();
   await expect(page.locator(".play")).toContainText("Pause");
-  for (const sel of [".play", ".sheet-timeline-svg", "canvas.piano"])
+  for (const sel of [".play", ".sheet-timeline-svg", "[data-testid=waterfall]"])
     await expect(page.locator(sel)).toBeInViewport({ ratio: 1 });
   await expect(async () => {
     await page.keyboard.press("a");

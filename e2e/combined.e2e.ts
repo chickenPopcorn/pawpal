@@ -63,12 +63,21 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
           : route.fallback(),
       );
       await page.goto("/");
-      await expect(page.locator("canvas.piano")).toBeVisible();
+      await expect(page.locator("[data-testid=waterfall]")).toBeVisible();
       await page.locator("[aria-controls=library-movies]").click();
       await page.locator("#library-movies .song").click();
       await page.getByRole("button", { name: "Listen" }).click();
       const pad = page.locator(".combined-piano [data-position]");
-      await expect(pad).toBeVisible();
+      await expect(pad).toHaveAttribute("data-renderer", "webgl");
+      await expect(page.locator(".combined-toggle")).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+      await page.locator(".combined-toggle").click();
+      await expect(page.locator(".combined-toggle")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
       for (const [width, height] of [
         [390, 844],
         [1280, 720],
@@ -101,7 +110,7 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
       await page.getByRole("button", { name: "Decrease speed by 5%" }).click();
       await expect(speed).toHaveValue("95");
       await toggle.click();
-      await expect(page.locator("canvas.piano")).toBeVisible();
+      await expect(page.locator("[data-testid=waterfall]")).toBeVisible();
       await toggle.click();
       await expect(pad).toHaveAttribute("data-position", position!);
       await page.locator(".play").click();
@@ -135,20 +144,20 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
       ).toBeVisible();
       await fullscreen.click();
       await expect(pad).toBeVisible();
-      await pad.dispatchEvent("webglcontextlost");
-      await expect(page.locator("canvas.piano")).toBeVisible();
-      await page.getByRole("button", { name: "Retry 3D hands" }).click();
-      await expect(pad).toBeVisible();
-      await page.getByRole("button", { name: "Wait for me" }).click();
-      await expect(toggle).toHaveCount(0);
-      await expect(page.locator("canvas.piano")).toBeVisible();
-      await page.getByRole("button", { name: "Watch 3D hands" }).press("Enter");
-      await expect(toggle).toBeFocused();
-      await expect(pad).toBeVisible();
-      await expect(toggle).toHaveAttribute("aria-pressed", "true");
-      await expect(
-        page.getByRole("button", { name: "Listen" }),
-      ).toHaveAttribute("aria-pressed", "true");
+      await page
+        .locator(".combined-piano canvas[aria-hidden]")
+        .dispatchEvent("webglcontextlost");
+      await expect(pad).toHaveAttribute("data-renderer", "canvas");
+      await page.getByRole("button", { name: "Retry 3D piano" }).click();
+      await expect(pad).toHaveAttribute("data-renderer", "webgl");
+      for (const name of ["Wait for me", "Rhythm"]) {
+        const mode = page.getByRole("button", { name, exact: true });
+        await mode.click();
+        await toggle.press("Enter");
+        await expect(toggle).toBeFocused();
+        await expect(mode).toHaveAttribute("aria-pressed", "true");
+        await expect(pad).toHaveAttribute("data-renderer", "webgl");
+      }
     },
   );
 }
@@ -223,4 +232,103 @@ test("changing songs during a delayed scrub resume leaves the new song paused at
   } finally {
     release();
   }
+});
+
+for (const fallback of [false, true]) {
+  test(
+    "Wait on a recital piece remains playable with " +
+      (fallback ? "WebGL unavailable" : "optional 3D hands"),
+    async ({ page }) => {
+      if (fallback) await page.route("**/assets/scene-*.js", (r) => r.abort());
+      await page.goto("/");
+      const piano = page.getByTestId("waterfall");
+      const toggle = page.getByRole("button", {
+        name: "3D hands",
+        exact: true,
+      });
+      const play = page.locator(".play");
+      const mode = page.getByRole("button", {
+        name: "Wait for me",
+        exact: true,
+      });
+      await mode.click();
+      await expect(toggle).toHaveAttribute("aria-pressed", "false");
+      if (fallback) {
+        await expect(
+          page.getByRole("button", { name: "Retry 3D piano" }),
+        ).toBeVisible();
+        await expect(toggle).toBeDisabled();
+      } else {
+        await expect(piano).toHaveAttribute("data-renderer", "webgl");
+      }
+      const surface = await piano.elementHandle();
+      await play.click();
+      await expect(play).toHaveText("Pause");
+      const score = page.locator(".sheet-timeline-svg");
+      await expect(score).toHaveAttribute("aria-valuenow", "0.75");
+      if (!fallback) {
+        const bounds = await piano.boundingBox();
+        await toggle.click();
+        await expect(toggle).toHaveAttribute("aria-pressed", "true");
+        await expect(mode).toHaveAttribute("aria-pressed", "true");
+        await expect(score).toHaveAttribute("aria-valuenow", "0.75");
+        expect(await piano.boundingBox()).toEqual(bounds);
+      }
+      const box = (await piano.boundingBox())!;
+      // G3 is the fifth white key. Try C3 first.
+      await piano.click({ position: { x: 5, y: box.height * 0.72 } });
+      await expect(page.locator(".hand-message")).toContainText(
+        "You played C3. Try G3",
+      );
+      await piano.click({
+        position: { x: (4.5 * box.width) / 22, y: box.height * 0.72 },
+      });
+      await expect
+        .poll(async () => Number(await score.getAttribute("aria-valuenow")))
+        .toBeGreaterThan(0.75);
+      await expect(page.locator(".hand-message")).not.toContainText(
+        "You played",
+      );
+      expect(await surface!.evaluate((el) => el.isConnected)).toBe(true);
+      await expect(piano).toHaveAttribute(
+        "data-renderer",
+        fallback ? "canvas" : "webgl",
+      );
+    },
+  );
+}
+
+test("missing fingering keeps the waterfall and explains why hands are unavailable", async ({
+  page,
+}) => {
+  const item = LIBRARY[2];
+  const notes = (
+    (item.song as Record<string, unknown>).notes as Record<string, unknown>[]
+  ).map((n) => ({
+    ...n,
+    finger: undefined,
+    fingerHand: undefined,
+  }));
+  await page.route("**/library/" + item.entry.song, (r) =>
+    r.request().method() === "GET"
+      ? r.fulfill({
+          headers: { "access-control-allow-origin": "*" },
+          json: { ...item.song, notes },
+        })
+      : r.fallback(),
+  );
+  await page.goto("/");
+  const btn = page.locator(".combined-toggle");
+  await btn.click();
+  await page.locator("[aria-controls=library-movies]").click();
+  await page.locator("#library-movies .song").click();
+  await expect(btn).toBeDisabled();
+  await expect(page.locator(".hand-message")).toContainText("No fingering");
+  await expect(page.getByTestId("waterfall")).toHaveAttribute(
+    "data-renderer",
+    "webgl",
+  );
+  await page.locator("[aria-controls=library-recital-3]").click();
+  await page.locator("#library-recital-3 .song").click();
+  await expect(btn).toHaveAttribute("aria-pressed", "true");
 });

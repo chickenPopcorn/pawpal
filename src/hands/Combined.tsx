@@ -1,7 +1,10 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { studio } from "../session";
 import { watchCanvasRedraws } from "../canvasRedraw";
 import type { Song } from "../song";
+import { draw, pianoKeyAt } from "../render";
+import { assignments } from "./plan";
+import { HandControls } from "./HandControls";
 import type { scene } from "./scene";
 
 /** Coalesce transport ticks, then commit the engraved score and hands together. */
@@ -27,100 +30,209 @@ export function subscribeFrame(listener: () => void) {
 
 export function Combined({
   song,
-  onFailure,
+  enabled,
+  onToggle,
+  seconds,
+  correction,
 }: {
   song: Song;
-  onFailure: () => void;
+  enabled: boolean;
+  onToggle: () => void;
+  seconds: number;
+  correction?: string;
 }) {
-  const bottom = useRef<HTMLCanvasElement>(null);
-  const top = useRef<HTMLCanvasElement>(null);
-  const renderer = useRef<ReturnType<typeof scene> | null>(null);
-  const held = useRef(new Map<number, number>());
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const background = useRef<HTMLCanvasElement>(null);
+  const pointers = useRef(new Map<number, number>());
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [poseError, setPoseError] = useState(false);
+  const notes = studio.notes;
+  const source = useMemo(() => assignments({ ...song, notes }), [song, notes]);
+  const available = source.notes.length > 0;
+  const show = enabled && available && !failed;
   const paint = useRef<(() => void) | null>(null);
+  const activeSource = useRef<typeof source | null>(null);
+  const renderer = useRef<ReturnType<typeof scene> | null>(null);
+  const lookahead = useRef(seconds);
+  const { input, practice, settings, position, transport, duetNotes } = studio;
+  // A held Wait gate still ticks. Repaint only when the picture changes.
   useLayoutEffect(() => {
+    lookahead.current = seconds;
+    activeSource.current = show ? source : null;
     paint.current?.();
-  });
+  }, [
+    song,
+    notes,
+    position,
+    input.down,
+    input.sounding,
+    practice,
+    practice.hit.size,
+    practice.missed.size,
+    practice.gate,
+    settings.mode,
+    settings.names,
+    duetNotes,
+    transport.playing,
+    show,
+    source,
+    seconds,
+  ]);
   useLayoutEffect(() => {
-    const canvas = bottom.current!,
-      overlay = top.current!,
-      pointers = held.current;
-    let active = true;
-    let stop: (() => void) | undefined;
-    const fail = () => {
-      if (active) onFailure();
+    const held = pointers.current;
+    return () => {
+      for (const pitch of held.values()) studio.virtual(pitch, false);
+      held.clear();
     };
-    canvas.addEventListener("webglcontextlost", fail);
+  }, [song]);
+  useLayoutEffect(() => {
+    const element = canvas.current!,
+      gl = background.current!,
+      held = pointers.current;
+    const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    let active = true;
+    let ready = false;
+    let broken = false;
+    const failure = () => {
+      ready = false;
+      broken = true;
+      if (active) setFailed(true);
+    };
+    const renderFrame = () => {
+      if (!active) return;
+      const song = studio.song;
+      if (renderer.current && !broken && !held.size) ready = true;
+      const listen = studio.settings.mode === "listen";
+      const time = studio.position;
+      let error = false;
+      draw(element, {
+        song,
+        notes: studio.notes,
+        position: time,
+        input: studio.input,
+        practice: studio.practice,
+        names: studio.settings.names,
+        waiting: studio.settings.mode === "wait" && studio.transport.playing,
+        listen,
+        duet: studio.duetNotes,
+        waterfall: {
+          seconds: lookahead.current,
+          hands: !!activeSource.current,
+          reducedMotion: !!motion?.matches,
+          paintKeys: (frame) => {
+            const current = renderer.current;
+            if (!current || !ready) return false;
+            try {
+              error = !!current.draw(
+                song,
+                frame,
+                time,
+                activeSource.current,
+                listen,
+                studio.input.down,
+              );
+              return true;
+            } catch {
+              failure();
+              return false;
+            }
+          },
+        },
+      });
+      element.dataset.position = String(time);
+      element.dataset.renderer = ready ? "webgl" : "canvas";
+      setPoseError(error);
+    };
+    paint.current = renderFrame;
+    const stop = watchCanvasRedraws(element, () => () => {}, renderFrame);
+    const lost = (event: Event) => {
+      event.preventDefault();
+      failure();
+      renderFrame();
+    };
+    gl.addEventListener("webglcontextlost", lost);
+    motion?.addEventListener("change", renderFrame);
+    // The Canvas piano remains playable even while this chunk is loading.
     void import("./scene")
       .then(({ scene }) => {
         if (!active) return;
-        const instance = scene(canvas, overlay, song);
-        renderer.current = instance;
-        let prior: typeof studio.notes | undefined,
-          selected = new Set<string>();
-        const renderFrame = () => {
-          if (!active || studio.song !== song) return;
-          if (prior !== studio.notes) {
-            prior = studio.notes;
-            selected = new Set(prior.map((n) => n.id));
-          }
-          try {
-            instance.draw(
-              studio.position,
-              selected,
-              studio.input.down,
-              studio.settings.names,
-            );
-            canvas.dataset.position = String(studio.position);
-          } catch {
-            fail();
-          }
-        };
-        paint.current = renderFrame;
-        stop = watchCanvasRedraws(canvas, () => () => {}, renderFrame);
+        renderer.current = scene(gl);
+        setFailed(false);
+        renderFrame();
       })
-      .catch(fail);
+      .catch(failure);
     return () => {
       active = false;
       paint.current = null;
-      stop?.();
-      canvas.removeEventListener("webglcontextlost", fail);
-      renderer.current?.dispose();
+      stop();
+      motion?.removeEventListener("change", renderFrame);
+      gl.removeEventListener("webglcontextlost", lost);
+      const old = renderer.current;
       renderer.current = null;
-      for (const pitch of pointers.values()) studio.virtual(pitch, false);
-      pointers.clear();
+      old?.dispose();
+      // Changing songs reuses the same canvas. Only retire detached contexts.
+      if (old)
+        queueMicrotask(() => {
+          if (!gl.isConnected) old.release();
+        });
     };
-  }, [song, onFailure]);
+  }, [retry]);
   function release(e: React.PointerEvent<HTMLCanvasElement>) {
-    const pitch = held.current.get(e.pointerId);
+    const pitch = pointers.current.get(e.pointerId);
     if (pitch === undefined) return;
-    held.current.delete(e.pointerId);
+    pointers.current.delete(e.pointerId);
     studio.virtual(pitch, false);
+    if (!pointers.current.size && canvas.current?.dataset.renderer === "canvas")
+      paint.current?.();
   }
   return (
-    <div className="piano combined-piano">
-      <canvas
-        ref={bottom}
-        role="img"
-        aria-label="Combined hands. Teal left hand and lavender right hand."
-        onPointerDown={(e) => {
-          const b = e.currentTarget.getBoundingClientRect();
-          const pitch = renderer.current?.keyAt(
-            (e.clientX - b.left) / b.width,
-            (e.clientY - b.top) / b.height,
-          );
-          if (pitch === undefined) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          held.current.set(e.pointerId, pitch);
-          studio.virtual(pitch, true);
+    <>
+      <HandControls
+        enabled={show}
+        failed={failed}
+        onToggle={onToggle}
+        seconds={seconds}
+        onRetry={() => {
+          setFailed(false);
+          setRetry((v) => v + 1);
         }}
-        onPointerUp={release}
-        onPointerCancel={release}
-        onLostPointerCapture={release}
+        unavailable={
+          !available
+            ? notes.length
+              ? "No fingering for this part"
+              : "Select a hand to see fingering"
+            : undefined
+        }
+        partial={show && (poseError || source.gaps.length > 0)}
+        correction={correction}
       />
-      <canvas ref={top} aria-hidden="true" />
-      <span className="hand-loading" role="status">
-        Preparing 3D hands…
-      </span>
-    </div>
+      <div className="piano combined-piano">
+        <canvas key={retry} ref={background} aria-hidden="true" />
+        <canvas
+          ref={canvas}
+          data-testid="waterfall"
+          role="img"
+          aria-label="Piano waterfall aligned to keyboard. Lavender: right hand. Teal: left hand. Use your MIDI piano, computer shortcuts, or the on-screen keyboard."
+          onPointerDown={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const pitch = pianoKeyAt(
+              song,
+              (e.clientX - rect.left) / rect.width,
+              e.clientY - rect.top,
+              rect.height,
+              rect.width,
+            );
+            if (pitch === undefined) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            pointers.current.set(e.pointerId, pitch);
+            studio.virtual(pitch, true);
+          }}
+          onPointerUp={release}
+          onPointerCancel={release}
+          onLostPointerCapture={release}
+        />
+      </div>
+    </>
   );
 }
