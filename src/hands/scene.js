@@ -7,6 +7,25 @@ const angle = 0.21,
   cos = Math.cos(angle),
   sin = Math.sin(angle);
 const rail = 5.35;
+// The piano is fitted to the available height, but the rig is measured in
+// white-key widths. Give the hands their own vertical camera bounds so a
+// shallow keyboard doesn't also squash the fingers. Keep the same x axis.
+export function handProjection(whiteWidth, { keyHeight, apron, fall }) {
+  const units = rail / keyHeight;
+  // Allow a little foreshortening. Beyond 2x the farthest pads would
+  // approach the back rail on very wide screens.
+  const scale = Math.max(1, Math.min(2, 0.9 * whiteWidth * units));
+  // Anchor near the front white-key contact area, in piano world units.
+  const anchor = 0.72;
+  const top = anchor + (rail + fall * units - anchor) / scale;
+  const bottom = anchor + (-apron * units - anchor) / scale;
+  return {
+    top,
+    bottom,
+    // The shadow texture uses the piano camera's vertical units.
+    shadowY: (y) => (top - y * cos) * scale,
+  };
+}
 const colorVec = (i) => new T.Color(colors[i]).convertLinearToSRGB();
 const keyVertex = `
 varying vec3 world;
@@ -144,6 +163,8 @@ function buildKeyboard(gl, canvas, song) {
   camera.position.set(W / 2, -sin * 30, cos * 30);
   camera.up.set(0, cos, sin);
   camera.lookAt(W / 2, 0, 0);
+  const handCamera = camera.clone();
+  let projection;
   const bg = new T.Scene(),
     fg = new T.Scene();
   const target = new T.WebGLRenderTarget(1, 1);
@@ -217,14 +238,29 @@ function buildKeyboard(gl, canvas, song) {
     return { ...surf, mesh, mat };
   }
   gl.autoClear = false;
-  function resize({ keyHeight, apron, fall }) {
+  let lastWidth, lastGeometry;
+  function resize(geometry) {
+    const { keyHeight, apron, fall } = geometry;
+    const width = canvas.clientWidth;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = Math.max(1, Math.round(Math.min(2304, canvas.clientWidth * dpr)));
+    const w = Math.max(1, Math.round(Math.min(2304, width * dpr)));
     const h = Math.max(
       1,
-      Math.round((canvas.clientHeight * w) / Math.max(canvas.clientWidth, 1)),
+      Math.round((canvas.clientHeight * w) / Math.max(width, 1)),
     );
-    if (w === size.x && h === size.y) return false;
+    // The WebGL buffer is capped. Its size can stay the same when the
+    // CSS layout changes, so check the logical dimensions as well.
+    if (
+      w === size.x &&
+      h === size.y &&
+      lastWidth === width &&
+      lastGeometry.keyHeight === keyHeight &&
+      lastGeometry.apron === apron &&
+      lastGeometry.fall === fall
+    )
+      return false;
+    lastWidth = width;
+    lastGeometry = geometry;
     size.set(w, h);
     // Project the rail and front of the keybed onto the exact same
     // boundaries used by the always-mounted input and notation canvas.
@@ -235,6 +271,10 @@ function buildKeyboard(gl, canvas, song) {
     camera.bottom = bottom;
     camera.top = top;
     camera.updateProjectionMatrix();
+    projection = handProjection(width / W, geometry);
+    handCamera.top = projection.top;
+    handCamera.bottom = projection.bottom;
+    handCamera.updateProjectionMatrix();
     gl.setSize(w, h, false);
     target.setSize(w, h);
     S.setTransform(1, 0, 0, (shadow.height * W) / (H * shadow.width), 0, 0);
@@ -308,7 +348,7 @@ function buildKeyboard(gl, canvas, song) {
               for (const p of points)
                 S.lineTo(
                   (screenX(mesh.position.x + p.x) + 0.1) * ratio,
-                  (screenY(p.y, 0) + 0.11) * ratio,
+                  (projection.shadowY(p.y) + 0.11) * ratio,
                 );
               S.stroke();
             });
@@ -316,7 +356,7 @@ function buildKeyboard(gl, canvas, song) {
             S.beginPath();
             S.moveTo(
               screenX(mesh.position.x + 0.2 * frame.sign) * ratio,
-              screenY(-1.02, 0) * ratio,
+              projection.shadowY(-1.02) * ratio,
             );
             S.lineTo(
               screenX(mesh.position.x + frame.wrist.x) * ratio,
@@ -343,7 +383,7 @@ function buildKeyboard(gl, canvas, song) {
       gl.clear();
       gl.render(screen, flat);
       gl.clearDepth();
-      gl.render(fg, camera);
+      gl.render(fg, handCamera);
     }
     return issue;
   }
