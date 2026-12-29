@@ -231,3 +231,56 @@ test("releasing at the end with looping off stays at the end", async ({
   await expect(play).toHaveText("Play");
   await expect(range).toHaveValue((await range.getAttribute("max"))!);
 });
+
+test("the score keyboard grows with the available space and keeps its black-key boundary", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(Element.prototype, "requestFullscreen", {
+      value: undefined,
+    }),
+  );
+  await page.setViewportSize({ width: 2566, height: 1152 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Wait for me" }).click();
+  await page.locator(".fullscreen-toggle").click();
+  await expect(page.locator(".play")).toHaveText("Pause");
+  await page.getByRole("radio", { name: "Sheet music" }).click();
+  const keys = page.getByRole("img", { name: "Playable piano keyboard" });
+  const message = page.locator(".keys-only [role=status]");
+  await expect(
+    page.getByRole("slider", { name: "Playback position" }),
+  ).toHaveValue("0.75");
+  for (const [width, height, minHeight] of [
+    [2566, 1152, 360],
+    [1440, 900, 235],
+    [568, 320, 52],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(keys).toBeInViewport({ ratio: 1 });
+    const rect = (await keys.boundingBox())!;
+    expect(rect.height).toBeGreaterThanOrEqual(minHeight);
+    await expect
+      .poll(() =>
+        keys.evaluate(
+          (el) => (el as HTMLCanvasElement).height / window.devicePixelRatio,
+        ),
+      )
+      .toBeGreaterThanOrEqual(minHeight);
+    // The same x is over C-sharp on the top two thirds and D below.
+    const x = (1.12 * rect.width) / 22;
+    await keys.click({ position: { x, y: rect.height * 0.6 } });
+    await expect(message).toContainText("You played C♯3");
+    const current = (await keys.boundingBox())!;
+    await keys.click({ position: { x, y: current.height * 0.76 } });
+    await expect(message).toContainText("You played D3");
+    for (const el of [
+      keys,
+      page.locator(".sheet-timeline-svg"),
+      page.locator(".focus-seek"),
+      page.locator(".fullscreen-toggle"),
+    ]) {
+      await expect(el).toBeInViewport({ ratio: 1 });
+    }
+  }
+});

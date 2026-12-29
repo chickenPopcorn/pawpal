@@ -2851,9 +2851,15 @@ footer a {
 }
 .piano-expanded .keys-only .piano {
   flex: none;
-  height: clamp(60px, calc(40dvh - 68px), 132px);
+  /* Aim for 4.5 white-key widths while keeping room for the score. */
+  height: clamp(
+    60px,
+    40dvh - 68px,
+    clamp(132px, 4.5 * var(--white-key-width), 432px)
+  );
 }
 .piano-expanded .roll.keys-only {
+  container-type: inline-size;
   flex: 0 0 auto;
   min-height: 0;
   margin-top: 10px;
