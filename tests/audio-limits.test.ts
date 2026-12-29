@@ -1989,6 +1989,24 @@ describe("recordings cut to the part a passage plays", () => {
     expect(fetcher).toHaveBeenCalledTimes(downloads + 1);
   });
 
+  it("takes optional voices from the passage as it is timed for a new speed", async () => {
+    const { audio, context, transport, nodes } = cutting();
+    const notes = [played(1, 60, 0, 1)];
+    await audio.unlock();
+    await audio.prepare(notes, undefined, [], 1);
+    audio.setPlaybackNotes(notes, [], 1);
+    audio.schedule(notes, transport, []);
+    // At this speed the key comes up earlier, and its noise with it.
+    const retimed = [{ ...notes[0], end: 0.5, soundEnd: 0.5 }];
+    context.currentTime = 0.4;
+    audio.setPlaybackSpeed(1, { notes: retimed, pedals: [] });
+    nodes.length = 0;
+    audio.schedule(retimed, transport, []);
+    expect(nodes.length).toBeGreaterThan(0);
+    for (const node of nodes)
+      expect(node.start.mock.calls[0][0]).toBeCloseTo(0.5);
+  });
+
   it("drops longer recordings still on their way when playback stops", async () => {
     const { audio, fetcher } = cutting();
     const notes = [played(1, 60, 0, 2)];

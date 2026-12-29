@@ -208,6 +208,9 @@ function duetSong(): Song {
     },
   };
 }
+/** `notes` as playback sounds them, which a human touch can change. */
+const played = (notes: readonly Note[]) =>
+  notes.map(({ id, pitch }) => expect.objectContaining({ id, pitch }));
 const active: Studio[] = [];
 function create(fixture?: Song) {
   const studio = new Studio(fixtureLibrary());
@@ -784,15 +787,22 @@ describe("practice studio integration", () => {
     finish();
     await starting;
     expect(studio.audio.setPlaybackNotes).toHaveBeenLastCalledWith(
-      studio.notes,
+      played(studio.notes),
       [],
       0.75,
     );
-    expect(studio.audio.setPlaybackSpeed).toHaveBeenCalledExactlyOnceWith(0.5);
+    const retimed = { notes: played(studio.notes), pedals: [] };
+    expect(studio.audio.setPlaybackSpeed).toHaveBeenCalledExactlyOnceWith(
+      0.5,
+      retimed,
+    );
     // And slowed again as it plays, without a restart.
     advance(studio, 0.2);
     studio.speed(0.25);
-    expect(studio.audio.setPlaybackSpeed).toHaveBeenLastCalledWith(0.25);
+    expect(studio.audio.setPlaybackSpeed).toHaveBeenLastCalledWith(
+      0.25,
+      retimed,
+    );
     expect(studio.audio.prepare).toHaveBeenCalledOnce();
     expect(studio.transport.playing).toBe(true);
   });
@@ -899,7 +909,9 @@ describe("practice studio integration", () => {
       await vi.waitFor(() =>
         expect(studio.audio.prepare).toHaveBeenCalledOnce(),
       );
-      const prepared = change === "enable" ? [studio.notes[0]] : studio.notes;
+      const prepared = played(
+        change === "enable" ? [studio.notes[0]] : studio.notes,
+      );
       expect(studio.audio.prepare).toHaveBeenCalledWith(
         prepared,
         expect.any(AbortSignal),
@@ -959,7 +971,7 @@ describe("practice studio integration", () => {
     await vi.waitFor(() => expect(studio.transport.playing).toBe(true));
     expect(studio.transport.loop).toEqual([0, 3]);
     expect(studio.audio.setPlaybackNotes).toHaveBeenCalledExactlyOnceWith(
-      studio.notes,
+      played(studio.notes),
       [],
       1,
     );
@@ -1014,13 +1026,13 @@ describe("practice studio integration", () => {
     expect(studio.scoringNotes).toEqual([studio.notes[1]]);
     await studio.play();
     expect(studio.audio.prepare).toHaveBeenCalledExactlyOnceWith(
-      studio.notes,
+      played(studio.notes),
       expect.any(AbortSignal),
       [],
       1,
     );
     expect(studio.audio.setPlaybackNotes).toHaveBeenCalledWith(
-      studio.notes,
+      played(studio.notes),
       [],
       1,
     );
@@ -2774,5 +2786,218 @@ describe("Replay around a Rhythm miss", () => {
     expect(studio.progress.attempts).toBe(2);
     expect(studio.transport.loop).toEqual([2, 4]);
     expect(studio.playing).toBe(true);
+  });
+});
+
+describe("human touch in playback", () => {
+  /** Two bars at 120 BPM: a broken left-hand chord under a right-hand tune. */
+  function movieSong(): Song {
+    const notes = Array.from({ length: 16 }, (_, i) => {
+      const right = i % 4 === 0;
+      const at = (pitch: number, track: number, beats: number): Note => ({
+        id: `${track ? "left" : "right"}-${i}`,
+        pitch,
+        track,
+        channel: track,
+        velocity: 0.6,
+        start: i / 4,
+        end: i / 4 + beats / 2,
+        soundEnd: i / 4 + beats / 2,
+      });
+      return [
+        ...(right ? [at(76 + (i % 3) * 2, 0, 2)] : []),
+        at([48, 55, 60, 64][i % 4], 1, 0.5),
+      ];
+    }).flat();
+    return {
+      ...song([], "movie-fixture"),
+      tempos: [{ tick: 0, microseconds: 500000 }],
+      timeSignatures: [{ tick: 0, numerator: 4, denominator: 4 }],
+      library: { book: "movies" },
+      tracks: [
+        { id: 0, name: "Right", hand: "right", count: 4 },
+        { id: 1, name: "Left", hand: "left", count: 16 },
+      ],
+      notes,
+    };
+  }
+  const heard = (studio: Studio) =>
+    vi.mocked(studio.audio.schedule).mock.calls.at(-1)!;
+  /** Checks each note against the written one with the same id. */
+  const compare = (
+    studio: Studio,
+    notes: readonly Note[],
+    same: (written: Note, sounded: Note) => boolean,
+  ) => {
+    const written = new Map(studio.song.notes.map((n) => [n.id, n]));
+    return notes.map((n) => same(written.get(n.id)!, n));
+  };
+  const onTime = (a: Note, b: Note) =>
+    a.start === b.start && a.end === b.end && a.soundEnd === b.soundEnd;
+  const asLoud = (a: Note, b: Note) => a.velocity === b.velocity;
+
+  it("shapes what Listen sounds, and nothing the studio shows or scores", async () => {
+    const studio = create(movieSong());
+    studio.mode("listen");
+    const { song: shown, notes: targets } = studio,
+      before = structuredClone(shown);
+    await studio.play();
+    advance(studio, 0.1);
+    const [notes, , pedals] = heard(studio);
+    expect(notes).toHaveLength(20);
+    expect(compare(studio, notes, onTime)).toContain(false);
+    expect(compare(studio, notes, asLoud)).toContain(false);
+    expect(pedals!.length).toBeGreaterThan(0);
+    // The same notes as were prepared, with their pedal.
+    expect(vi.mocked(studio.audio.prepare).mock.lastCall!.slice(0, 3)).toEqual([
+      notes,
+      expect.any(AbortSignal),
+      pedals,
+    ]);
+    expect(studio.song).toBe(shown);
+    expect(studio.song).toEqual(before);
+    expect(studio.notes).toBe(targets);
+    expect(studio.practice.notes).toEqual(targets);
+  });
+
+  it("plays Wait for me exactly as written", async () => {
+    const studio = create(movieSong());
+    studio.hand("left");
+    await studio.play();
+    advance(studio, 0.05);
+    const [notes, , pedals] = heard(studio);
+    expect(pedals).toEqual([]);
+    expect(vi.mocked(studio.audio.setPlaybackNotes).mock.lastCall![0]).toEqual(
+      movieSong().notes.filter((n) => n.track === 1),
+    );
+    expect(compare(studio, notes, onTime)).not.toContain(false);
+    expect(compare(studio, notes, asLoud)).not.toContain(false);
+    // It waits at the first written chord, and moves on when it is played.
+    expect(studio.practice.gate!.start).toBe(0);
+    midi(studio, [0x90, 76, 88]);
+    advance(studio, 2);
+    expect(studio.position).toBe(1);
+  });
+
+  it("keeps the other hand on the written beat in Rhythm, and scores against it", async () => {
+    const studio = create(movieSong());
+    studio.mode("rhythm");
+    studio.hand("left");
+    studio.settings.tolerance = 0.01;
+    await studio.play();
+    advance(studio, 0);
+    const [notes, , pedals] = heard(studio);
+    expect(notes).toHaveLength(16);
+    expect(compare(studio, notes, onTime)).not.toContain(false);
+    expect(compare(studio, notes, asLoud)).toContain(false);
+    // A pedal could hold the student's own notes too.
+    expect(pedals).toEqual([]);
+    midi(studio, [0x90, 76, 88]);
+    advance(studio, 1);
+    midi(studio, [0x90, 78, 88]);
+    expect([...studio.practice.hit]).toEqual(["right-0", "right-4"]);
+  });
+
+  it("keeps Listen on the beat while the metronome clicks", async () => {
+    const studio = create(movieSong());
+    studio.mode("listen");
+    studio.settings.click = true;
+    await studio.play();
+    advance(studio, 3);
+    const [notes] = heard(studio),
+      starts = new Map(studio.song.notes.map((n) => [n.id, n.start]));
+    expect(notes.every((n) => n.start === starts.get(n.id))).toBe(true);
+    expect(compare(studio, notes, asLoud)).toContain(false);
+  });
+
+  it("does not strike notes again that ended before playback begins", async () => {
+    const studio = create(movieSong());
+    studio.mode("listen");
+    studio.seek(0.75);
+    await studio.play();
+    const earlier = studio.song.notes.filter((n) => n.start < 0.75);
+    const struckLate = () => {
+      advance(studio, 0.01);
+      const ids = new Set(earlier.map((n) => n.id));
+      return heard(studio)[0]
+        .filter((n) => ids.has(n.id) && n.soundEnd > 0.75)
+        .map((n) => n.id);
+    };
+    expect(earlier).toHaveLength(4);
+    // The pedal holds the whole chord, but only the tune is still down.
+    expect(struckLate()).toEqual(["right-0"]);
+    studio.seek(0);
+    advance(studio, 0.01);
+    expect(heard(studio)[0]).toHaveLength(20);
+    studio.seek(0.75);
+    expect(struckLate()).toEqual(["right-0"]);
+  });
+
+  it("begins each loop pass with the passage's own notes", async () => {
+    const studio = create(movieSong());
+    studio.mode("listen");
+    studio.bounds(1, 3);
+    studio.seek(2);
+    await studio.play();
+    advance(studio, 0.01);
+    const ids = (notes: readonly Note[]) => notes.map((n) => n.id);
+    const inLoop = ids(
+      studio.song.notes.filter((n) => n.start >= 1 && n.start < 3),
+    );
+    const audible = (notes: readonly Note[], from: number) =>
+      ids(notes.filter((n) => n.soundEnd > from && n.start < 3));
+    // From the middle, this pass has the notes from there on.
+    expect(audible(heard(studio)[0], 2)).toEqual(
+      ids(studio.song.notes.filter((n) => n.soundEnd > 2 && n.start < 3)),
+    );
+    // The next one is scheduled ahead, and has them all.
+    expect(audible(heard(studio)[3]!, 1)).toEqual(inLoop);
+    advance(studio, 1.5);
+    expect(studio.position).toBeCloseTo(1.51);
+    expect(audible(heard(studio)[0], 1)).toEqual(inLoop);
+  });
+
+  it("times the touch for a new speed as it plays", async () => {
+    const studio = create(movieSong());
+    studio.mode("listen");
+    await studio.play();
+    advance(studio, 0.01);
+    const shifts = () => {
+      const starts = new Map(studio.song.notes.map((n) => [n.id, n.start]));
+      return heard(studio)[0].map((n) => n.start - starts.get(n.id)!);
+    };
+    const normal = shifts();
+    studio.speed(0.5);
+    advance(studio, 0.01);
+    shifts()
+      .slice(4)
+      .forEach((shift, i) => expect(shift).toBeCloseTo(normal[i + 4] / 2));
+    expect(studio.audio.setPlaybackSpeed).toHaveBeenLastCalledWith(0.5, {
+      notes: heard(studio)[0],
+      pedals: heard(studio)[2],
+    });
+    expect(studio.transport.playing).toBe(true);
+  });
+
+  it("sends a USB piano longer notes rather than a pedal that would blur them", async () => {
+    const studio = create(movieSong());
+    output(studio);
+    studio.mode("listen");
+    await studio.play();
+    advance(studio, 0.1);
+    const [notes, , , , pedals] = vi.mocked(studio.midi.player.schedule).mock
+      .lastCall!;
+    expect(pedals).toEqual([]);
+    expect(notes.some((n) => n.soundEnd - n.end > 0.5)).toBe(true);
+  });
+
+  it("plays a song with its own pedal as it was performed", async () => {
+    const pedals = [{ channel: 1, start: 0, end: 1 }];
+    const studio = create({ ...movieSong(), pedals });
+    studio.mode("listen");
+    await studio.play();
+    advance(studio, 0.1);
+    expect(heard(studio)[0]).toEqual(studio.song.notes);
+    expect(heard(studio)[2]).toBe(pedals);
   });
 });

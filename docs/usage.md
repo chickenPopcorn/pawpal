@@ -210,6 +210,10 @@ playback continues from the current position. If the song is paused, press
 
 **Duet** adds the teacher’s part independently in all three modes.
 
+What Paw Pal plays has a human touch (see [Human touch](#human-touch)). The
+score, the falling notes, Wait for me and scoring always keep the written
+timing.
+
 **Wait for me** accepts correct notes up to the selected timing tolerance early and holds the shared timeline at each remaining note/chord until every chord pitch has been pressed and is physically held. Accepting an early note does not jump the timeline forward. Repeated notes need a release and fresh press; a sustain pedal cannot satisfy a physical chord. The keys to play are highlighted on the keyboard and the score, and announced to screen readers.
 
 **Rhythm** keeps moving and matches note onsets using MIDI event timestamps. Open **Timing and piano details** in Practice review to see pedal and velocity, the last timing offset and average error. Timing tolerance is configurable there (±120, ±220 or ±350 ms of real time, independent of playback speed). Feedback identifies missed/wrong notes and early/late matched notes; click a missed note to loop a short passage around it. This MVP scores pitch and onset timing, not fingering or held-note duration.
@@ -278,10 +282,35 @@ release harmonics, key release noise, pedal noise and pedal resonance on or
 off; these are remembered in this browser. Turning one off stops it at once.
 Turning one on during playback restarts playback at the same place so that its
 recordings can load. These
-voices follow a song's sustain pedal (CC64); built-in lessons have
-no pedal, so they use only release harmonics and key noise. See the
+voices follow the pedal: a song's own (CC64) or the one that Listen adds (see
+[Human touch](#human-touch)). Pieces without either use only release harmonics
+and key noise. See the
 [adaptation notes](../public/audio/accurate-salamander/LICENSE.md) for how each
 voice follows the SFZ preset.
+
+### Human touch
+
+The library's songs are written with even loudness, exact timing and no pedal.
+Paw Pal plays them more as a pianist would, and the same way every time:
+
+| Mode        | Loudness | Timing                       | Pedal                      |
+| ----------- | -------- | ---------------------------- | -------------------------- |
+| Listen      | Shaped   | Up to 0.08 s off the beat    | Movie Themes and Classical |
+| Rhythm      | Shaped   | As written                   | None                       |
+| Wait for me | Even     | As written, at your own pace | None                       |
+
+Phrases swell and fade, the melody stands out over the notes below it, and the
+notes of a chord land a few milliseconds apart. These differences last as long
+at every speed, so slow playback does not limp. Every note of the song still
+plays, in its written order.
+
+In Listen the sound can be up to 0.08 seconds away from the falling notes. With
+the metronome on, Listen keeps to the beat.
+
+The pedal changes with the harmony and lifts for rests. It leaves staccato
+notes short, and a note stops ringing when the key beside it is played. A piano
+connected by USB gets the same lengths as longer notes, not as pedal messages.
+A song with its own pedal data plays exactly as it was recorded.
 
 ## Practice calendar
 
