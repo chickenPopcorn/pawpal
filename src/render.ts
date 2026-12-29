@@ -21,6 +21,8 @@ const selections = new WeakMap<Note[], Set<string>>();
 export const MAX_VISIBLE_NOTES = 4096;
 export const KEYBOARD_HEIGHT = 132;
 export const BLACK_KEY_HEIGHT = 88;
+const blackKeyHeight = (height: number) =>
+  (height * BLACK_KEY_HEIGHT) / KEYBOARD_HEIGHT;
 /** Smallest finger number drawn on a note bar narrower than its usual label. */
 const MIN_NARROW_LABEL = 9;
 /** Smallest label size; a label that cannot fit at this size is left off. */
@@ -131,15 +133,16 @@ export function keyboardColors(
   top: number,
   dpr: number,
   waterfall?: ReturnType<typeof waterfallGeometry>,
+  keyHeight = KEYBOARD_HEIGHT,
 ) {
-  const key = `${top}:${dpr}:${waterfall?.keyHeight ?? "compact"}`;
+  const key = `${top}:${dpr}:${waterfall?.keyHeight ?? "compact"}:${keyHeight}`;
   const cached = keyboardPaints.get(c);
   if (cached?.key === key) return cached;
   const white = c.createLinearGradient(
     0,
     top,
     0,
-    top + (waterfall?.keyHeight ?? KEYBOARD_HEIGHT),
+    top + (waterfall?.keyHeight ?? keyHeight),
   );
   (waterfall
     ? ([
@@ -160,7 +163,7 @@ export function keyboardColors(
     0,
     top,
     0,
-    top + (waterfall?.blackHeight ?? BLACK_KEY_HEIGHT),
+    top + (waterfall?.blackHeight ?? blackKeyHeight(keyHeight)),
   );
   (waterfall
     ? ([
@@ -309,7 +312,9 @@ export function draw(
   const rect = canvas.getBoundingClientRect(),
     dpr = window.devicePixelRatio || 1,
     width = rect.width,
-    height = keysOnly ? KEYBOARD_HEIGHT : rect.height;
+    // Keep the legacy minimum for very short phones, but rasterize larger
+    // score keyboards at their actual resolution instead of stretching text.
+    height = keysOnly ? Math.max(KEYBOARD_HEIGHT, rect.height) : rect.height;
   if (
     canvas.width !== Math.round(width * dpr) ||
     canvas.height !== Math.round(height * dpr)
@@ -322,7 +327,11 @@ export function draw(
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   const keys = keyLayout(...range(song));
   const layout = waterfallGeometry(height, width * keys[0].width);
-  const keyHeight = waterfall ? layout.keyHeight : KEYBOARD_HEIGHT,
+  const keyHeight = keysOnly
+      ? height
+      : waterfall
+        ? layout.keyHeight
+        : KEYBOARD_HEIGHT,
     fall = waterfall ? layout.fall : height - keyHeight,
     seconds = waterfall?.seconds ?? 5,
     px = fall / seconds,
@@ -671,7 +680,16 @@ export function draw(
     c.fillText(text, left ?? 7, y);
   }
   c.restore();
-  const paints = keyboardColors(c, fall, dpr, waterfall ? layout : undefined);
+  const paints = keyboardColors(
+    c,
+    fall,
+    dpr,
+    waterfall ? layout : undefined,
+    keyHeight,
+  );
+  const labelScale = keysOnly
+    ? Math.min(1.5, Math.sqrt(keyHeight / KEYBOARD_HEIGHT))
+    : 1;
   const recent = practice.feedback?.at(-1);
   const lights = keyLights(
     listening,
@@ -692,7 +710,7 @@ export function draw(
       h = k.black
         ? waterfall
           ? layout.blackHeight
-          : BLACK_KEY_HEIGHT
+          : blackKeyHeight(keyHeight)
         : keyHeight;
     const heard = listening.get(k.pitch);
     const target = expected?.targets.get(k.pitch);
@@ -768,17 +786,22 @@ export function draw(
           : input.down.has(k.pitch) || k.black || heard
             ? "#fff"
             : textColor;
-      c.font = `700 14px ${scoreFont}`;
+      c.font = `700 ${Math.round(14 * labelScale)}px ${scoreFont}`;
       c.textAlign = "center";
       c.fillText(
         String(finger),
         x + w / 2,
-        fall + (k.black ? Math.min(48, h - 9) : h - (waterfall ? 9 : 15)),
+        fall +
+          (k.black
+            ? keysOnly
+              ? (h * 48) / BLACK_KEY_HEIGHT
+              : Math.min(48, h - 9)
+            : h - (waterfall ? 9 : 15 * labelScale)),
       );
     }
     if (names && (fingerNote || input.down.has(k.pitch)) && w > 18) {
       const name = noteName(k.pitch),
-        size = fittedSize(c, name, 12, 700, w - 4);
+        size = fittedSize(c, name, Math.round(12 * labelScale), 700, w - 4);
       if (size >= MIN_LABEL) {
         c.fillStyle =
           waterfall && light
@@ -793,20 +816,22 @@ export function draw(
           x + w / 2,
           fall +
             (k.black
-              ? 26
+              ? keysOnly
+                ? (h * 26) / BLACK_KEY_HEIGHT
+                : 26
               : waterfall
                 ? Math.max(h * 0.614 + 12, h - 35)
-                : h - 35),
+                : h - 35 * labelScale),
         );
       }
     } else if (!waterfall && !k.black && k.pitch % 12 === 0 && w > 12) {
       const name = noteName(k.pitch),
-        size = fittedSize(c, name, 12, 400, w - 4);
+        size = fittedSize(c, name, Math.round(12 * labelScale), 400, w - 4);
       if (size >= MIN_LABEL) {
         c.fillStyle = input.down.has(k.pitch) ? "#fff" : labelColor;
         c.font = `${size}px ${scoreFont}`;
         c.textAlign = "center";
-        c.fillText(name, x + w / 2, fall + h - 35);
+        c.fillText(name, x + w / 2, fall + h - 35 * labelScale);
       }
     }
   };

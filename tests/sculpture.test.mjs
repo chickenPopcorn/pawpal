@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { handProjection } from "../src/hands/scene.js";
+import { pianoKeyAt, waterfallGeometry } from "../src/render";
+import { instrument } from "../src/hands/plan";
 import { rig, lengths } from "../src/hands/sculpture.js";
 
 function pose(sign, reach = 0) {
@@ -51,4 +54,59 @@ describe.each([-1, 1])("3D piano hand (direction %i)", (sign) => {
       });
     }
   });
+});
+
+describe("hand projection over a responsive keyboard", () => {
+  function project(height, whiteWidth) {
+    const keyboard = waterfallGeometry(height, whiteWidth);
+    const camera = handProjection(whiteWidth, keyboard);
+    const pixels = height / (camera.top - camera.bottom);
+    const y = ({ y, z }) =>
+      (camera.top - y * Math.cos(0.21) - z * Math.sin(0.21)) * pixels;
+    return { keyboard, camera, pixels, y };
+  }
+
+  it("keeps a full-length middle finger on the wide 22-key lesson view", () => {
+    const whiteWidth = 1908 / 22;
+    const { y, pixels } = project(721.5, whiteWidth);
+    expect(pixels / whiteWidth).toBeCloseTo(0.9);
+    for (const sign of [-1, 1]) {
+      const [root, , , tip] = rig(pose(sign)).digits[2];
+      expect(y(root) - y(tip)).toBeGreaterThan(whiteWidth * 2);
+    }
+  });
+
+  it.each([
+    [721.5, 1908, 84],
+    [694.5, 1390, 96],
+    [181, 554, 84],
+    [633, 368, 84],
+    [240, 1800, 84],
+  ])(
+    "keeps fingertip contacts and shadows aligned at height %f and width %f",
+    (height, width, highest) => {
+      const song = { notes: [{ pitch: highest }] };
+      const layout = instrument(song);
+      const { y, keyboard, camera } = project(height, width / layout.width);
+      // White keys extend between the black ones. Exercise the actual
+      // hit test at the front and rear contact limits of every key.
+      for (const key of layout.keys) {
+        for (const depth of key.black ? [2.24, 2.47] : [0.52, 1.8]) {
+          for (const radius of [0.285, 0.364]) {
+            const hit = y({
+              y: depth,
+              z: radius - 0.115 + (key.black ? 0.39 : 0),
+            });
+            expect(
+              pianoKeyAt(song, key.cx / layout.width, hit, height, width),
+            ).toBe(key.pitch);
+          }
+        }
+      }
+      for (const depth of [-1, 0, 1, 2.47])
+        expect((camera.shadowY(depth) * keyboard.keyHeight) / 5.35).toBeCloseTo(
+          y({ y: depth, z: 0 }),
+        );
+    },
+  );
 });

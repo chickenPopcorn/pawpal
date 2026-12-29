@@ -10,7 +10,7 @@ import React, {
 } from "react";
 import { Combined, subscribeFrame } from "./hands/Combined";
 import { hasCombined } from "./hands/plan";
-import { draw, pianoKeyAt, KEYBOARD_HEIGHT } from "./render";
+import { draw, pianoKeyAt, KEYBOARD_HEIGHT, keyLayout, range } from "./render";
 import { watchCanvasRedraws } from "./canvasRedraw";
 import { saveReloadSnapshot } from "./reloadSnapshot";
 import { noteName, type Hand, type Song } from "./song";
@@ -129,7 +129,9 @@ const shortcuts: Record<string, number> = {
   j: 71,
   k: 72,
 };
-const CompactKeyboard = memo(function CompactKeyboard() {
+const ScoreKeyboard = memo(function ScoreKeyboard({ song }: { song: Song }) {
+  // Express the white key's share of this keyboard in container units.
+  const whiteKeyWidth = keyLayout(...range(song))[0].width * 100;
   const canvas = useRef<HTMLCanvasElement>(null),
     pointers = useRef(new Map<number, number>());
   // Paint before the first frame shows, so the piano never appears blank.
@@ -160,6 +162,7 @@ const CompactKeyboard = memo(function CompactKeyboard() {
     const rect = e.currentTarget.getBoundingClientRect(),
       x = (e.clientX - rect.left) / rect.width,
       y = e.clientY - rect.top;
+    // This keyboard always fills its canvas, with the same black-key ratio.
     const height = KEYBOARD_HEIGHT;
     const pitch = pianoKeyAt(
       studio.song,
@@ -185,6 +188,9 @@ const CompactKeyboard = memo(function CompactKeyboard() {
       ref={canvas}
       className="piano"
       role="img"
+      style={
+        { "--white-key-width": `${whiteKeyWidth}cqw` } as React.CSSProperties
+      }
       aria-label="Playable piano keyboard"
       onPointerDown={press}
       onPointerUp={release}
@@ -1526,7 +1532,7 @@ export function App({
                           correction={correction}
                         />
                       )}
-                      {scoreOnly && <CompactKeyboard />}
+                      {scoreOnly && <ScoreKeyboard song={piece} />}
                     </div>
                   )}
                   {expanded && (
