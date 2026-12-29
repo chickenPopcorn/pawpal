@@ -20,6 +20,12 @@ const FAILED_REVIEW_STATES = new Set([
   "timed_out",
 ]);
 const REQUEST_ASSOCIATIONS = new Set(["OWNER", "COLLABORATOR", "MEMBER"]);
+// Codex marks the receipt of a security review it started alongside a requested
+// Code Review. The rest of the receipt is the same.
+const SECURITY_RECEIPT_HEADINGS = new Set([
+  "### 🛡️ Codex Security Review",
+  "### 🛡️ Codex Security Review · _Automatically triggered_",
+]);
 const REVIEW_LABELS = {
   code_review: "Code Review",
   security_review: "Security Review",
@@ -352,8 +358,9 @@ function needsThreadResolution(
 /**
  * Newer Security Review runs leave the summary's findings flags null and post
  * a clean receipt as an issue comment instead. Accept only the observed clean
- * receipt format, from the same app as the summary and within this run's
- * recorded start/completion window. Unknown formats remain pending.
+ * receipt formats, from the same app as the summary and within this run's
+ * recorded start/completion window. Unknown formats remain pending. A run that
+ * posts no receipt at all needs Codex's reaction instead.
  */
 async function securityReceiptResolution(
   github,
@@ -400,7 +407,16 @@ async function securityReceiptResolution(
       Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id,
   );
   const receipt = receipts[0];
-  if (!receipt) return "pending";
+  // Only a receipt untouched since this run started belongs to an earlier run.
+  if (!receipt || Date.parse(receipt.updated_at) < started)
+    return silentSecurityResolution(
+      github,
+      repo,
+      number,
+      sha,
+      summary,
+      checkpoint,
+    );
   const created = Date.parse(receipt.created_at);
   if (
     created < started ||
@@ -421,7 +437,7 @@ async function securityReceiptResolution(
   if (
     lines.length !== 6 ||
     lines[0] !== "<!-- codex-review-receipt:v1 -->" ||
-    lines[1] !== "### 🛡️ Codex Security Review" ||
+    !SECURITY_RECEIPT_HEADINGS.has(lines[1]) ||
     lines[2] !==
       "Security review completed. No security issues were found in this pull request." ||
     !commit ||
@@ -442,7 +458,75 @@ async function securityReceiptResolution(
   if (typeof reviewed?.sha !== "string")
     throw new Error("Incomplete reviewed commit response.");
   if (reviewed.sha !== sha) return "pending";
+  return securityThreadResolution(github, repo, number);
+}
 
+/**
+ * How long after the reviews complete Codex's reaction can still be missing.
+ * It has followed within seconds; a gate run started by the completion may
+ * read the pull request before it.
+ */
+const REACTION_SETTLE_MS = 60 * 1000;
+
+/**
+ * Security reviews that Codex starts itself can complete with null findings
+ * flags and no receipt. Silence is not a result: the review may have failed to
+ * publish one. Codex also reacts to the pull request, with eyes while a review
+ * runs and a thumbs-up "once all reviews finish with no findings". Accept only
+ * that explicit result. A reaction names no commit, so it must follow the
+ * completion of both reviews of this head, with nothing published against it.
+ */
+async function silentSecurityResolution(
+  github,
+  repo,
+  number,
+  sha,
+  summary,
+  checkpoint,
+) {
+  // Everything else must already pass, including freshness.
+  if (
+    evaluateSummary(summary, sha, checkpoint, false, true).state !== "success"
+  )
+    return "pending";
+  const codeCompleted = reviewTime(summary, "code_review");
+  // Codex gives no thumbs-up after findings, even once they are resolved.
+  if (
+    summaryState(summary).code_review.has_any_findings !== false ||
+    !(codeCompleted > 0)
+  )
+    return "silent";
+  const reactions = await github.paginate(github.rest.reactions.listForIssue, {
+    ...repo,
+    issue_number: number,
+    per_page: 100,
+  });
+  if (!Array.isArray(reactions))
+    throw new Error("Incomplete Security Review reaction response.");
+  const completed = Math.max(
+    codeCompleted,
+    reviewTime(summary, "security_review"),
+  );
+  const own = reactions.filter(
+    ({ user }) =>
+      user?.id === TRUSTED_BOT.id && user.login === TRUSTED_BOT.login,
+  );
+  const approved =
+    own.length > 0 &&
+    own.every(
+      ({ content, created_at }) =>
+        content === "+1" && Date.parse(created_at) >= completed,
+    );
+  if (!approved)
+    return Date.now() - completed < REACTION_SETTLE_MS ? "settling" : "silent";
+  // A review published on this commit since the run started contradicts it.
+  const review = await latestCodexReceipt(github, repo, number, sha);
+  if (review && Date.parse(review.submittedAt) >= checkpoint.rs)
+    return "silent";
+  return securityThreadResolution(github, repo, number);
+}
+
+async function securityThreadResolution(github, repo, number) {
   const query = `query securityReceiptThreads($owner:String!,$name:String!,$number:Int!,$cursor:String) {
     repository(owner:$owner,name:$name) {
       pullRequest(number:$number) {
@@ -937,24 +1021,44 @@ export async function runCodexReviewGate(
       },
       summary?.html_url,
     );
-  if (threadResolution === "settling" && !recheck) {
-    // A clean run that records nothing: wait until any review it published
-    // would show on GitHub, then verify everything again, once.
+  // A clean run can record its result late, or nothing at all: wait until
+  // GitHub would show it, then verify everything again, once.
+  const settle =
+    threadResolution === "settling"
+      ? {
+          until: reviewTime(summary, "code_review") + SILENT_REVIEW_SETTLE_MS,
+          description: "Waiting for GitHub to show any Codex review first.",
+        }
+      : securityResolution === "settling"
+        ? {
+            until:
+              Math.max(
+                reviewTime(summary, "code_review"),
+                reviewTime(summary, "security_review"),
+              ) + REACTION_SETTLE_MS,
+            description: "Waiting for Codex to confirm the Security Review.",
+          }
+        : undefined;
+  if (settle && !recheck) {
     await publish(
-      {
-        state: "pending",
-        description: "Waiting for GitHub to show any Codex review first.",
-      },
+      { state: "pending", description: settle.description },
       summary?.html_url,
     );
-    const settled =
-      reviewTime(summary, "code_review") + SILENT_REVIEW_SETTLE_MS;
-    await sleep(Math.max(settled - Date.now(), 0) + 1000);
+    await sleep(Math.max(settle.until - Date.now(), 0) + 1000);
     return runCodexReviewGate(
       { github, context, core, sleep, resolvedNumber },
       true,
     );
   }
+  if (securityResolution === "silent")
+    return publish(
+      {
+        state: "pending",
+        description:
+          'Security Review gave no result. Comment "@codex security review" to get one.',
+      },
+      summary?.html_url,
+    );
   return publish(
     evaluateSummary(
       summary,

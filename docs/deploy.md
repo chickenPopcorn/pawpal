@@ -77,8 +77,30 @@ summary and publish their explicit result as a PR conversation comment. The
 gate accepts the known “no security issues” receipt only from the verified
 Codex app, within the current security run's recorded time window. GitHub must
 resolve the receipt's abbreviated commit to the exact PR head, and every Codex
-finding thread must be resolved. Missing, edited, stale, contradictory or
-unrecognized receipts do not pass. A completed review alone is insufficient.
+finding thread must be resolved. Edited, stale, contradictory or unrecognized
+receipts do not pass. A completed review alone is insufficient.
+
+Codex adds “Automatically triggered” to the heading when a requested Code
+Review also starts a Security Review. The gate accepts that heading too.
+
+Security Reviews that start on their own, when a PR opens or gets new commits,
+usually post no receipt. Codex's explicit result is then its reaction to the
+PR: 👀 while a review runs and 👍 “once all reviews finish with no findings”.
+A reaction names no commit, so the gate accepts a 👍 only when all of these
+hold:
+
+- Both reviews completed on the exact PR head, after any newer request or
+  retarget, and the Code Review recorded no findings.
+- The 👍 is from the Codex app's account, is its only reaction, and is dated
+  after both completions.
+- No receipt or review was published on that commit since the Security Review
+  started, and every Codex finding thread is resolved.
+
+The 👍 follows the completion by a few seconds. If it is missing, the gate
+waits up to a minute and checks once more. After that it stays pending and its
+description asks for an `@codex security review` comment. That comment is also
+the way to continue when the Code Review had findings, even resolved ones,
+because Codex then gives no 👍.
 
 All status-writing runs execute the gate from the trusted default branch,
 including manual dispatches. PR branch code never receives the status-writing
