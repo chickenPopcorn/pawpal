@@ -142,7 +142,7 @@ const savedCheckpoint = (publish) =>
     )[0].description,
   );
 
-function setup(comments = [], events = [], statuses = []) {
+function setup(comments = [], events = [], statuses = [], reactions = []) {
   const pullRequest = {
     state: "open",
     head: { sha: HEAD },
@@ -155,11 +155,13 @@ function setup(comments = [], events = [], statuses = []) {
   const listCommentsForReview = vi.fn();
   const listEvents = vi.fn();
   const listCommitStatusesForRef = vi.fn();
+  const listForIssue = vi.fn();
   const github = {
     graphql: vi.fn(),
     rest: {
       pulls: { get, listCommentsForReview },
       issues: { listComments, listEvents },
+      reactions: { listForIssue },
       repos: {
         createCommitStatus: publish,
         listCommitStatusesForRef,
@@ -174,7 +176,9 @@ function setup(comments = [], events = [], statuses = []) {
             ? events
             : method === listComments
               ? comments
-              : statuses,
+              : method === listForIssue
+                ? reactions
+                : statuses,
         ),
       ),
   };
@@ -1811,6 +1815,342 @@ describe("Security Review issue-comment receipts", () => {
         state: "success",
       }),
     );
+  });
+});
+
+describe("Security Reviews that Codex starts itself", () => {
+  const COMPLETED = "2026-10-17T06:03:00.500Z";
+  const REACTED = "2026-10-17T06:03:03Z";
+  const silent = () => ({
+    code_review: cleanReview(),
+    security_review: {
+      ...cleanReview(),
+      has_any_findings: null,
+      has_unresolved_findings: null,
+    },
+  });
+  const reaction = (overrides = {}) => ({
+    content: "+1",
+    created_at: REACTED,
+    // GitHub's reactions API reports this bot's type as "User".
+    user: {
+      id: 199175422,
+      login: "chatgpt-codex-connector[bot]",
+      type: "User",
+    },
+    ...overrides,
+  });
+  const securityReceipt = (overrides = {}) => ({
+    ...summary(undefined, 30, "2026-10-17T06:02:59Z"),
+    created_at: "2026-10-17T06:02:59Z",
+    body: `<!-- codex-review-receipt:v1 -->\n\n### 🛡️ Codex Security Review · _Automatically triggered_\n\nSecurity review completed. No security issues were found in this pull request.\n\n**Reviewed commit:** \`${HEAD.slice(0, 10)}\`\n\n[View security finding report](https://chatgpt.com/codex/cloud/tasks/task_e_example)\n\n_Only the user who started this review can view the report in Codex._\n\n<details>More information</details>`,
+    ...overrides,
+  });
+  const fixture = ({
+    reactions = [reaction()],
+    comments = [],
+    state = silent(),
+    cp = { rs: Date.parse(START) },
+    code = FINISH,
+    security = COMPLETED,
+    reviews = [],
+    threads = [],
+  } = {}) => {
+    const f = setup(
+      [withTimes(state, code, security), ...comments],
+      [],
+      [checkpoint(cp)],
+      reactions,
+    );
+    f.github.graphql.mockImplementation(async (query) =>
+      query.includes("reviews(first:100")
+        ? receiptPage(reviews)
+        : threadPage(threads),
+    );
+    return f;
+  };
+  const HINT = expect.stringContaining('Comment "@codex security review"');
+
+  afterEach(() => vi.useRealTimers());
+
+  it("accepts the receipt Codex marks as automatically triggered", async () => {
+    const f = fixture({ comments: [securityReceipt()], reactions: [] });
+    await expect(f.run()).resolves.toMatchObject({ state: "success" });
+    expect(f.github.rest.repos.getCommit).toHaveBeenCalled();
+  });
+
+  it.each([
+    "### 🛡️ Codex Security Review · _Skipped_",
+    "### 🛡️ Codex Security Review · Automatically triggered",
+    "### 🛡️ Codex Security Review · _Automatically triggered_ · 1 finding",
+  ])(
+    "rejects any other heading, even with a thumbs-up: %s",
+    async (heading) => {
+      const receipt = securityReceipt();
+      receipt.body = receipt.body.replace(/^### .*$/m, heading);
+      const f = fixture({ comments: [receipt] });
+      await expect(f.run()).resolves.toMatchObject({ state: "pending" });
+    },
+  );
+
+  it("accepts a silent review once Codex gives its thumbs-up", async () => {
+    const f = fixture();
+    const sleep = vi.fn();
+    await expect(f.run({ sleep })).resolves.toMatchObject({
+      state: "success",
+      sha: HEAD,
+    });
+    expect(sleep).not.toHaveBeenCalled();
+    expect(f.github.paginate).toHaveBeenCalledWith(
+      f.github.rest.reactions.listForIssue,
+      {
+        owner: "chickenPopcorn",
+        repo: "pawpal",
+        issue_number: 7,
+        per_page: 100,
+      },
+    );
+  });
+
+  it("ignores receipts of earlier runs", async () => {
+    const f = fixture({
+      comments: [
+        securityReceipt({
+          created_at: "2026-10-17T06:01:59Z",
+          updated_at: "2026-10-17T06:01:59Z",
+        }),
+      ],
+    });
+    await expect(f.run()).resolves.toMatchObject({ state: "success" });
+  });
+
+  it.each([
+    ["none", []],
+    ["another user", [reaction({ user: { id: 1, login: "someone" } })]],
+    [
+      "a look-alike login",
+      [reaction({ user: { id: 1, login: "chatgpt-codex-connector[bot]" } })],
+    ],
+    ["a reused ID", [reaction({ user: { id: 199175422, login: "someone" } })]],
+    ["a deleted user", [reaction({ user: null })]],
+    ["a review still running", [reaction({ content: "eyes" })]],
+    ["both", [reaction(), reaction({ content: "eyes" })]],
+    ["another reaction", [reaction({ content: "-1" })]],
+    ["one from before the completion", [reaction({ created_at: FINISH })]],
+    ["one without a date", [reaction({ created_at: undefined })]],
+  ])(
+    "stays pending and says how to continue with reactions from %s",
+    async (_, reactions) => {
+      const f = fixture({ reactions });
+      const sleep = vi.fn();
+      await expect(f.run({ sleep })).resolves.toMatchObject({
+        state: "pending",
+        description: HINT,
+      });
+      expect(sleep).not.toHaveBeenCalled();
+    },
+  );
+
+  it("measures the thumbs-up from the later of the two reviews", async () => {
+    const f = fixture({ code: "2026-10-17T06:05:00Z" });
+    await expect(f.run()).resolves.toMatchObject({ state: "pending" });
+  });
+
+  it("does not use a thumbs-up when the Code Review had findings", async () => {
+    const state = silent();
+    state.code_review.has_any_findings = true;
+    const f = fixture({ state });
+    await expect(f.run()).resolves.toMatchObject({
+      state: "pending",
+      description: HINT,
+    });
+  });
+
+  it("needs a known Code Review completion", async () => {
+    const f = fixture({ code: "unknown" });
+    await expect(f.run()).resolves.toMatchObject({ state: "pending" });
+  });
+
+  it.each([
+    ["an unobserved start", { rs: 0 }],
+    [
+      "a start before a new request",
+      { rs: Date.parse(BEFORE), s: Date.parse(REQUEST) },
+    ],
+    [
+      "a start before a retarget",
+      { rs: Date.parse(BEFORE), b: Date.parse(REQUEST) },
+    ],
+    [
+      "a Code Review from before its request",
+      { rs: Date.parse(START), rc: Date.parse(BEFORE), c: Date.parse(REQUEST) },
+    ],
+  ])("does not use a thumbs-up to bypass %s", async (_, cp) => {
+    const f = fixture({ cp });
+    await expect(f.run()).resolves.toMatchObject({ state: "pending" });
+    expect(f.github.paginate).not.toHaveBeenCalledWith(
+      f.github.rest.reactions.listForIssue,
+      expect.anything(),
+    );
+  });
+
+  it.each([
+    [{ status: "running" }, "pending"],
+    [{ status: "failed" }, "failure"],
+    [{ commit_sha: OLD_HEAD }, "pending"],
+    [{ has_any_findings: true }, "pending"],
+    [{ has_unresolved_findings: true }, "failure"],
+  ])("does not override security metadata %j", async (patch, expected) => {
+    const state = silent();
+    Object.assign(state.security_review, patch);
+    const f = fixture({ state });
+    await expect(f.run()).resolves.toMatchObject({ state: expected });
+  });
+
+  it("stays pending when Codex published a review during the run", async () => {
+    const f = fixture({ reviews: [receipt({ submittedAt: START })] });
+    await expect(f.run()).resolves.toMatchObject({ state: "pending" });
+  });
+
+  it("counts a review of any format published during the run", async () => {
+    const f = fixture({
+      reviews: [
+        receipt({ submittedAt: BEFORE }),
+        receipt({
+          id: "review-2",
+          databaseId: 102,
+          submittedAt: START,
+          body: "A result in a format the gate does not know.",
+        }),
+      ],
+    });
+    await expect(f.run()).resolves.toMatchObject({ state: "pending" });
+  });
+
+  it.each([
+    ["posted", START],
+    ["edited", "2026-10-17T06:01:00Z"],
+  ])(
+    "stays pending when Codex %s another comment during the run",
+    async (_, created_at) => {
+      const f = fixture({
+        comments: [
+          securityReceipt({
+            id: 28,
+            created_at,
+            updated_at: START,
+            body: "A result in a format the gate does not know.",
+          }),
+        ],
+      });
+      await expect(f.run()).resolves.toMatchObject({ state: "pending" });
+    },
+  );
+
+  it("ignores another Codex comment from before the run", async () => {
+    const f = fixture({
+      comments: [
+        securityReceipt({
+          id: 28,
+          created_at: "2026-10-17T06:01:00Z",
+          updated_at: "2026-10-17T06:01:00Z",
+          body: "A result of an earlier review.",
+        }),
+      ],
+    });
+    await expect(f.run()).resolves.toMatchObject({ state: "success" });
+  });
+
+  it("stays pending when an earlier receipt was edited during the run", async () => {
+    const earlier = (id, created_at, updated_at = created_at) =>
+      securityReceipt({ id, created_at, updated_at });
+    const f = fixture({
+      comments: [
+        earlier(28, "2026-10-17T06:01:00Z", "2026-10-17T06:02:30Z"),
+        earlier(29, "2026-10-17T06:01:30Z"),
+      ],
+    });
+    await expect(f.run()).resolves.toMatchObject({ state: "pending" });
+  });
+
+  it("is not affected by reviews from before the run or of other commits", async () => {
+    const f = fixture({
+      reviews: [
+        receipt({ submittedAt: BEFORE }),
+        receipt({ id: "review-2", databaseId: 102, commit: { oid: OLD_HEAD } }),
+      ],
+    });
+    await expect(f.run()).resolves.toMatchObject({ state: "success" });
+  });
+
+  it("fails while any Codex thread is unresolved", async () => {
+    const f = fixture({ threads: [reviewThread({ isResolved: false })] });
+    await expect(f.run()).resolves.toMatchObject({ state: "failure" });
+  });
+
+  it("waits briefly for the thumbs-up, then passes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse(COMPLETED) + 2000);
+    const reactions = [reaction({ content: "eyes" })];
+    const f = fixture({ reactions });
+    const sleep = vi.fn(async (ms) => {
+      vi.setSystemTime(Date.now() + ms);
+      reactions.splice(0, 1, reaction());
+    });
+    await expect(f.run({ sleep })).resolves.toMatchObject({ state: "success" });
+    expect(sleep).toHaveBeenCalledExactlyOnceWith(59_000);
+    expect(f.publish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        state: "pending",
+        description: "Waiting for Codex to confirm the Security Review.",
+      }),
+    );
+  });
+
+  it("checks only once more, then asks for a review", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse(COMPLETED));
+    const f = fixture({ reactions: [] });
+    const sleep = vi.fn(async (ms) => vi.setSystemTime(Date.now() + ms));
+    await expect(f.run({ sleep })).resolves.toMatchObject({
+      state: "pending",
+      description: HINT,
+    });
+    expect(sleep).toHaveBeenCalledOnce();
+  });
+
+  it("fails closed when the reactions cannot be read", async () => {
+    const f = fixture();
+    const paginate = f.github.paginate.getMockImplementation();
+    f.github.paginate.mockImplementation((method, parameters) =>
+      method === f.github.rest.reactions.listForIssue
+        ? Promise.reject(new Error("GitHub is down"))
+        : paginate(method, parameters),
+    );
+    await expect(f.run()).rejects.toThrow("GitHub is down");
+    expect(f.publish).toHaveBeenLastCalledWith(
+      expect.objectContaining({ state: "failure" }),
+    );
+  });
+
+  it("never passes a head that changed while the reactions were read", async () => {
+    const f = fixture();
+    const paginate = f.github.paginate.getMockImplementation();
+    f.github.paginate.mockImplementation((method, parameters) => {
+      if (method === f.github.rest.reactions.listForIssue)
+        f.pullRequest.head = { sha: OLD_HEAD };
+      return paginate(method, parameters);
+    });
+    await expect(f.run()).resolves.toMatchObject({
+      state: "pending",
+      sha: OLD_HEAD,
+    });
+  });
+
+  it("keeps every description within GitHub's 140-character limit", async () => {
+    const f = fixture({ reactions: [] });
+    const { description } = await f.run();
+    expect(description.length).toBeLessThanOrEqual(140);
   });
 });
 
