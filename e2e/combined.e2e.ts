@@ -152,3 +152,75 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
     },
   );
 }
+
+test("changing songs during a delayed scrub resume leaves the new song paused at the library", async ({
+  page,
+}) => {
+  // A 3D-enabled id makes this a transition between two practice layouts.
+  const id = "bearpaws-summer-v1";
+  const entry = {
+    collection: "movies",
+    title: LIBRARY[2].entry.title,
+    id,
+    song: "songs/" + id + ".json",
+  };
+  const headers = { "access-control-allow-origin": "*" };
+  await page.route("**/library/index.json", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({
+          headers,
+          json: { version: 1, songs: [LIBRARY[0].entry, entry] },
+        })
+      : route.fallback(),
+  );
+  await page.route("**/library/" + entry.song, (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ headers, json: { ...LIBRARY[2].song, id } })
+      : route.fallback(),
+  );
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/audio/**", async (route) => {
+    await pending;
+    await route.continue().catch(() => {});
+  });
+  try {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/");
+    await page.locator("[aria-controls=library-movies]").click();
+    await page.locator("#library-movies .song").click();
+    await page.getByRole("button", { name: "Listen", exact: true }).click();
+    await expect(page.locator(".engraved-ink")).toBeVisible();
+    const play = page.locator(".play");
+    await play.click();
+    await expect(play).toHaveText("Loading…");
+    const score = page.locator(".sheet-timeline-svg");
+    await score.scrollIntoViewIfNeeded();
+    const rect = (await score.boundingBox())!;
+    await page.mouse.move(rect.x + rect.width * 0.32, rect.y + rect.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(
+      rect.x + rect.width * 0.62,
+      rect.y + rect.height / 2,
+      { steps: 3 },
+    );
+    await page.mouse.up();
+    await expect(play).toHaveText("Loading…");
+    const book = page.locator("[aria-controls=library-recital-3]");
+    if ((await book.getAttribute("aria-expanded")) !== "true")
+      await book.click();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.locator("#library-recital-3 .song").click();
+    release();
+    await expect(play).toHaveText("Play");
+    await expect(page.locator("#library-recital-3 .song")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  } finally {
+    release();
+  }
+});

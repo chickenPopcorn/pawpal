@@ -692,7 +692,12 @@ export function App({
   const fullscreen = usePianoFullscreen(() => {
     if (!studio.playing && !busy) void startPlayback();
   });
-  const [scrubbing, setScrubbing] = useState<{ resume: boolean } | null>(null);
+  const [dragSession, setDragSession] = useState<{
+    song: Song;
+    resume: boolean;
+  } | null>(null);
+  // A library selection can cancel a delayed resume before its promise settles.
+  const scrubbing = dragSession?.song === studio.song ? dragSession : null;
   const s = studio.settings,
     p = studio.practice,
     playing = studio.playing || scrubbing?.resume === true;
@@ -879,14 +884,16 @@ export function App({
   // Keep the practice layout stable while the pointer owns the clock.
   const beginScrub = useCallback(() => {
     const song = studio.song;
-    const drag = { resume: studio.pauseForScrub() };
-    setScrubbing(drag);
+    const drag = { song, resume: studio.pauseForScrub() };
+    setDragSession(drag);
     // Audio may still be loading when another drag starts. Never let the
     // previous release clear that drag or briefly drop the practice layout.
     const clear = () =>
-      setScrubbing((current) => (current === drag ? null : current));
+      setDragSession((current) => (current === drag ? null : current));
     return {
-      preview: (time: number) => studio.seek(time, { preview: true }),
+      preview: (time: number) => {
+        if (studio.song === song) studio.seek(time, { preview: true });
+      },
       finish: (cancelled: boolean) => {
         if (studio.song !== song) return clear();
         studio.save();
