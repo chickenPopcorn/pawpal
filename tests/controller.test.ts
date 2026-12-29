@@ -30,10 +30,18 @@ vi.mock("../src/audio", () => ({
       this.origin ??= env.now;
       if (env.unlockWait) await env.unlockWait;
     });
-    prepare = vi.fn(async (_notes?: unknown, _signal?: AbortSignal) => {
-      if (env.prepareWait) await env.prepareWait;
-    });
+    prepare = vi.fn(
+      async (
+        _notes?: unknown,
+        _signal?: AbortSignal,
+        _pedals?: unknown,
+        _speed?: number,
+      ) => {
+        if (env.prepareWait) await env.prepareWait;
+      },
+    );
     setPlaybackNotes = vi.fn();
+    setPlaybackSpeed = vi.fn();
     setSound = vi.fn();
     stop = vi.fn();
     reschedule = vi.fn();
@@ -523,7 +531,7 @@ describe("practice studio integration", () => {
     expect(studio.position).toBeCloseTo(0.5);
     // The piano plays it all, so the laptop loads nothing.
     expect(studio.audio.prepare).not.toHaveBeenCalled();
-    expect(studio.audio.setPlaybackNotes).toHaveBeenLastCalledWith([], []);
+    expect(studio.audio.setPlaybackNotes).toHaveBeenLastCalledWith([], [], 1);
   });
 
   it("stays paused when the piano output the app chose fails to open", async () => {
@@ -730,6 +738,65 @@ describe("practice studio integration", () => {
     expect(studio.audio.reschedule).toHaveBeenCalledOnce();
   });
 
+  it("prepares recordings for the practice speed, and for a slower one chosen since", async () => {
+    const studio = create(
+      song([
+        [60, 0],
+        [64, 2],
+      ]),
+    );
+    studio.mode("listen");
+    studio.speed(0.75);
+    let finish!: () => void;
+    env.prepareWait = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const starting = studio.play();
+    await vi.waitFor(() => expect(studio.audio.prepare).toHaveBeenCalledOnce());
+    expect(vi.mocked(studio.audio.prepare).mock.lastCall![3]).toBe(0.75);
+    // Slowed while they load: they were cut for the speed it started with.
+    studio.speed(0.5);
+    vi.mocked(studio.audio.setPlaybackSpeed).mockClear();
+    finish();
+    await starting;
+    expect(studio.audio.setPlaybackNotes).toHaveBeenLastCalledWith(
+      studio.notes,
+      [],
+      0.75,
+    );
+    expect(studio.audio.setPlaybackSpeed).toHaveBeenCalledExactlyOnceWith(0.5);
+    // And slowed again as it plays, without a restart.
+    advance(studio, 0.2);
+    studio.speed(0.25);
+    expect(studio.audio.setPlaybackSpeed).toHaveBeenLastCalledWith(0.25);
+    expect(studio.audio.prepare).toHaveBeenCalledOnce();
+    expect(studio.transport.playing).toBe(true);
+  });
+
+  it("asks for whole recordings in Wait for me, which holds notes for any time", async () => {
+    const studio = create(duetSong());
+    studio.duet();
+    studio.mode("wait");
+    studio.speed(0.5);
+    await studio.play();
+    expect(studio.audio.prepare).toHaveBeenCalledOnce();
+    expect(vi.mocked(studio.audio.prepare).mock.lastCall![3]).toBeUndefined();
+    expect(
+      vi.mocked(studio.audio.setPlaybackNotes).mock.lastCall![2],
+    ).toBeUndefined();
+  });
+
+  it("prepares an on-screen key for as long as it sounds", async () => {
+    const studio = create(song([[60, 1]]));
+    studio.virtual(60, true);
+    await vi.waitFor(() => expect(studio.audio.tone).toHaveBeenCalledOnce());
+    const [pitch, velocity, , duration] = vi.mocked(studio.audio.tone).mock
+      .lastCall!;
+    expect(vi.mocked(studio.audio.prepare).mock.lastCall![0]).toEqual([
+      { pitch, velocity, duration },
+    ]);
+  });
+
   it("keeps sounding notes when loop bounds change while the loop is off", async () => {
     const studio = create(
       song([
@@ -813,13 +880,18 @@ describe("practice studio integration", () => {
         prepared,
         expect.any(AbortSignal),
         [],
+        1,
       );
       advance(studio, 1);
       expect(studio.position).toBeCloseTo(position);
       expect(studio.audio.setPlaybackNotes).not.toHaveBeenCalled();
       finish();
       await vi.waitFor(() => expect(studio.transport.playing).toBe(true));
-      expect(studio.audio.setPlaybackNotes).toHaveBeenCalledWith(prepared, []);
+      expect(studio.audio.setPlaybackNotes).toHaveBeenCalledWith(
+        prepared,
+        [],
+        1,
+      );
       expect(studio.position).toBeCloseTo(position);
     },
   );
@@ -865,6 +937,7 @@ describe("practice studio integration", () => {
     expect(studio.audio.setPlaybackNotes).toHaveBeenCalledExactlyOnceWith(
       studio.notes,
       [],
+      1,
     );
   });
 
@@ -920,10 +993,12 @@ describe("practice studio integration", () => {
       studio.notes,
       expect.any(AbortSignal),
       [],
+      1,
     );
     expect(studio.audio.setPlaybackNotes).toHaveBeenCalledWith(
       studio.notes,
       [],
+      1,
     );
     expect(studio.position).toBe(1);
   });
@@ -945,7 +1020,11 @@ describe("practice studio integration", () => {
       );
       await studio.play();
       expect(studio.audio.prepare).not.toHaveBeenCalled();
-      expect(studio.audio.setPlaybackNotes).toHaveBeenCalledWith([], []);
+      expect(studio.audio.setPlaybackNotes).toHaveBeenCalledWith(
+        [],
+        [],
+        mode === "wait" ? undefined : 1,
+      );
       expect(studio.transport.playing).toBe(true);
       advance(studio, 0.5);
       midi(studio, [0x90, 60, 100]);
@@ -1971,7 +2050,11 @@ describe("automatic accompaniment and teacher duet", () => {
       output(studio);
       await studio.play();
       expect(studio.audio.prepare).not.toHaveBeenCalled();
-      expect(studio.audio.setPlaybackNotes).toHaveBeenLastCalledWith([], []);
+      expect(studio.audio.setPlaybackNotes).toHaveBeenLastCalledWith(
+        [],
+        [],
+        mode === "wait" ? undefined : 1,
+      );
       advance(studio, 0.6);
       expect(sent(studio)).toEqual(now);
       expect(studio.audio.schedule).not.toHaveBeenCalled();

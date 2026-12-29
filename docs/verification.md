@@ -74,6 +74,21 @@ Loading tests cover lazy loading of only the enabled voices' recordings, none
 for previews, a failed optional download, and optional recordings that do not
 fit the memory limit leaving playback unaffected.
 
+Tests of cut recordings compare every voice's start, release and stop with those
+of whole recordings at 20%, 50%, 100% and 140% speed. They also cover recordings
+that must stay whole (undamped treble, release and noise voices, Wait for me),
+loading a recording again only for a passage that plays more of it, downloads
+shared by passages of different lengths, slowing down during playback, and
+passages that fit the memory limit only when cut.
+
+On December 29, 2026 two whole library songs were also rendered through the
+player in Chromium with whole and with cut recordings. No voice changed its
+recording, start or end, and the difference was over 105 dB below the music,
+about that between two renders of the same recordings. Played through the studio
+in headless Chromium, the decoded recordings of Summer fell from 298 to 72 MiB
+and those of River Flows in You from 233 to 66 MiB. The browser's memory rose by
+115 rather than 346 MiB, and by 111 rather than 274 MiB.
+
 The sound tests cover preference migration and validation, live updates without
 restarting playback or cancelling sample preparation, one shared sound bus,
 deterministic sample-rate-aware stereo room responses, post-mix peak protection,

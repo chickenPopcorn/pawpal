@@ -99,9 +99,12 @@ function fixture(loaded = true) {
       );
       return {
         length,
+        duration: length / rate,
         sampleRate: rate,
         numberOfChannels: channels,
         getChannelData: (channel: number) => data[channel],
+        copyToChannel: (from: Float32Array, channel: number) =>
+          data[channel].set(from),
       };
     }),
     decodeAudioData: vi.fn(async () => buffer()),
@@ -1786,5 +1789,276 @@ describe("optional piano voice loading", () => {
     await audio.prepare([sound(66)]);
     expect(audio.samples.has(fileFor(66))).toBe(true);
     expect(context.decodeAudioData).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("recordings cut to the part a passage plays", () => {
+  const response = () => ({
+    ok: true,
+    arrayBuffer: async () => new ArrayBuffer(8),
+  });
+  /** A whole decoded recording: each sample holds its own position. */
+  const ramp = Float32Array.from({ length: 20 * sampleRate }, (_, i) => i);
+  const whole = () =>
+    ({
+      duration: 20,
+      length: ramp.length,
+      sampleRate,
+      numberOfChannels: 2,
+      getChannelData: (channel: number) =>
+        channel ? ramp.map((x) => -x) : ramp,
+    }) as unknown as AudioBuffer;
+  /** A studio whose decoder returns whole 20-second recordings. */
+  function cutting() {
+    const setup = fixture(false);
+    const fetcher = vi.fn(async (_url: string, _options?: RequestInit) =>
+      response(),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    setup.context.decodeAudioData.mockImplementation(async () => whole());
+    return { ...setup, fetcher };
+  }
+  const played = (
+    id: number,
+    pitch: number,
+    start: number,
+    soundEnd: number,
+    velocity = 0.8,
+  ): Note => ({ ...note(id, pitch, soundEnd), start, end: soundEnd, velocity });
+
+  it("keeps the start of a recording, unchanged, and drops the rest", async () => {
+    const { audio } = cutting();
+    await audio.unlock();
+    await audio.prepare([played(1, 60, 0, 2)], undefined, undefined, 1);
+    const kept = audio.samples.get(fileFor(60))!;
+    // Two seconds, and the damping after the key comes up.
+    expect(kept.length / sampleRate).toBeGreaterThan(3.5);
+    expect(kept.length / sampleRate).toBeLessThan(4.5);
+    expect(kept.sampleRate).toBe(sampleRate);
+    for (const [channel, sign] of [
+      [0, 1],
+      [1, -1],
+    ]) {
+      const data = kept.getChannelData(channel);
+      for (const at of [0, 1, 12345, kept.length - 1])
+        expect(data[at] * sign === at).toBe(true);
+    }
+  });
+
+  it.each([0.2, 0.5, 1, 1.4])(
+    "plays and damps every voice as whole recordings do at %sx speed",
+    async (speed) => {
+      const notes = [
+        played(1, 21, 0, 1.5),
+        // Two tracks strike one key together: the longer tail wins, whichever
+        // of the two layers sounds.
+        played(2, 60, 0, 0.3, 0.9),
+        played(3, 60, 0, 1.2, 0.3),
+        played(4, 61, 0.2, 0.21),
+        played(5, 89, 0.3, 1),
+        played(6, 100, 0.4, 0.5),
+        played(7, 60, 1.3, 1.6, 0.9),
+      ];
+      const pedals: PedalSpan[] = [{ channel: 0, start: 0.1, end: 1.1 }];
+      const render = async (cut: boolean) => {
+        const { audio, context, transport, nodes } = cutting();
+        await audio.unlock();
+        await audio.prepare(notes, undefined, pedals, cut ? speed : undefined);
+        audio.setPlaybackNotes(notes, pedals, cut ? speed : undefined);
+        transport.setSpeed(speed, 0);
+        for (let now = 0; now < 2 / speed; now += 0.02) {
+          context.currentTime = now;
+          audio.schedule(notes, transport, pedals);
+        }
+        return {
+          bytes: cachedBytes(audio),
+          files: audio.samples.size,
+          voices: nodes.map((node, i) => [
+            node.start.mock.calls[0],
+            node.stop.mock.lastCall,
+            node.playbackRate.value,
+            context.createGain.mock.results.at(i - nodes.length)!.value.gain
+              .setTargetAtTime.mock.calls,
+          ]),
+        };
+      };
+      const full = await render(false),
+        cut = await render(true);
+      expect(full.voices.length).toBeGreaterThan(notes.length);
+      expect(cut.voices).toEqual(full.voices);
+      expect(cut.files).toBe(full.files);
+      expect(cut.bytes).toBeLessThan(full.bytes);
+    },
+  );
+
+  it("keeps recordings whole where a voice may ring to their end", async () => {
+    const { audio } = cutting();
+    await audio.unlock();
+    // The top strings have no dampers; a key coming up plays its recording out.
+    await audio.prepare(
+      [played(1, 60, 0, 1), played(2, 100, 0, 1)],
+      undefined,
+      [],
+      1,
+    );
+    expect(audio.samples.get(fileFor(60))!.length).toBeLessThan(ramp.length);
+    expect(audio.samples.get(fileFor(100))!.length).toBe(ramp.length);
+    expect(audio.samples.get("rel40.flac")!.length).toBe(ramp.length);
+    // Without a speed, as in Wait for me, a note may be held for any time.
+    await audio.prepare([played(1, 60, 0, 1)], undefined, []);
+    expect(audio.samples.get(fileFor(60))!.length).toBe(ramp.length);
+  });
+
+  it("loads a recording again only for a passage that plays more of it", async () => {
+    const { audio, fetcher } = cutting();
+    const length = () => audio.samples.get(fileFor(60))!.length;
+    await audio.unlock();
+    await audio.prepare([{ ...sound(60), duration: 0.4 }]);
+    const short = length();
+    await audio.prepare([played(1, 60, 0, 0.3)], undefined, undefined, 1);
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(length()).toBe(short);
+    await audio.prepare([played(1, 60, 0, 2)], undefined, undefined, 1);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const long = length();
+    expect(long).toBeGreaterThan(short);
+    await audio.prepare([played(1, 60, 0, 2)], undefined, undefined, 1.4);
+    await audio.prepare([{ ...sound(60), duration: 0.4 }]);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(length()).toBe(long);
+    // A preview with no set length may ring to the end.
+    await audio.prepare([sound(60)]);
+    expect(length()).toBe(ramp.length);
+  });
+
+  it("keeps the most that anyone sharing a download asks for", async () => {
+    const { audio, fetcher } = cutting();
+    await audio.unlock();
+    await Promise.all([
+      audio.prepare([played(1, 60, 0, 1)], undefined, undefined, 1),
+      audio.prepare([played(1, 60, 0, 3)], undefined, undefined, 1),
+      audio.prepare([played(1, 60, 0, 2)], undefined, undefined, 1),
+    ]);
+    expect(fetcher).toHaveBeenCalledOnce();
+    const kept = audio.samples.get(fileFor(60))!.length / sampleRate;
+    expect(kept).toBeGreaterThan(4.5);
+    expect(kept).toBeLessThan(5.5);
+  });
+
+  it("loads longer recordings as playback slows, and never stops a note short", async () => {
+    const { audio, context, transport, nodes, fetcher } = cutting();
+    const notes = [played(1, 60, 0, 2), played(2, 60, 3, 5)];
+    await audio.unlock();
+    await audio.prepare(notes, undefined, [], 1);
+    audio.setPlaybackNotes(notes, [], 1);
+    const downloads = fetcher.mock.calls.length,
+      first = audio.samples.get(fileFor(60))!;
+    audio.schedule(notes, transport, []);
+    context.currentTime = 0.5;
+    transport.setSpeed(0.25, 0.5);
+    audio.setPlaybackSpeed(0.25);
+    audio.reschedule(transport);
+    // The sounding note would last 6.5 s, past the end of its cut recording.
+    // It is damped first, so that it fades out rather than stopping dead.
+    const gain = context.createGain.mock.results.at(-1)!.value.gain,
+      [, releaseAt, releaseTime] = gain.setTargetAtTime.mock.lastCall!,
+      rate = nodes[0].playbackRate.value,
+      offset = selectPianoRegion(60, 0.8)!.offset;
+    expect(releaseAt).toBeGreaterThan(2);
+    expect(releaseAt + releaseTime * 7).toBeLessThan(
+      (first.duration - offset) / rate,
+    );
+    await vi.waitFor(() =>
+      expect(audio.samples.get(fileFor(60))!.length).toBeGreaterThan(
+        8 * sampleRate,
+      ),
+    );
+    // Only the note's recording was cut; the others were whole already.
+    expect(fetcher).toHaveBeenCalledTimes(downloads + 1);
+    expect(nodes[0].buffer).toBe(first);
+    // The next note has its full length at this speed.
+    context.currentTime = 10.45;
+    audio.schedule(notes, transport, []);
+    const [, nextRelease] =
+      context.createGain.mock.results.at(-1)!.value.gain.setTargetAtTime.mock
+        .lastCall!;
+    expect(nextRelease - nodes.at(-1)!.start.mock.calls[0][0]).toBeCloseTo(8);
+    // Faster notes are shorter: nothing to load.
+    audio.setPlaybackSpeed(1);
+    audio.setPlaybackSpeed(0.25);
+    expect(fetcher).toHaveBeenCalledTimes(downloads + 1);
+  });
+
+  it("drops longer recordings still on their way when playback stops", async () => {
+    const { audio, fetcher } = cutting();
+    const notes = [played(1, 60, 0, 2)];
+    await audio.unlock();
+    await audio.prepare(notes, undefined, undefined, 1);
+    audio.setPlaybackNotes(notes, [], 1);
+    const kept = audio.samples.get(fileFor(60))!;
+    fetcher.mockImplementation(() => new Promise(() => {}));
+    audio.setPlaybackSpeed(0.25);
+    const signal = fetcher.mock.lastCall![1]!.signal!;
+    expect(signal.aborted).toBe(false);
+    audio.stop();
+    expect(signal.aborted).toBe(true);
+    expect(audio.samples.get(fileFor(60))).toBe(kept);
+    expect(audio.error).toBe("");
+  });
+
+  it("fits a passage whose whole recordings would exceed the memory limit", async () => {
+    const { audio, context, fetcher } = cutting();
+    // Eight recordings of 102 MiB each: only five fit whole.
+    const bytes = 102 * 1024 * 1024,
+      pitches = [36, 42, 48, 54, 60, 66, 72, 78];
+    const large = () =>
+      ({
+        ...sizedBuffer(bytes),
+        sampleRate,
+        getChannelData: () => ramp,
+      }) as unknown as AudioBuffer;
+    context.decodeAudioData.mockImplementation(async () => large());
+    instrumentMetadata.files = Object.fromEntries(
+      pitches.map((pitch) => [
+        fileFor(pitch),
+        { duration: bytes / (sampleRate * 8), channels: 2 },
+      ]),
+    );
+    const notes = pitches.map((pitch, i) => played(i, pitch, 0, 1));
+    await audio.unlock();
+    await expect(audio.prepare(notes)).rejects.toThrow(
+      /too many piano samples/,
+    );
+    expect(fetcher).not.toHaveBeenCalled();
+    // Whole ones left from Wait for me are cut down rather than refused.
+    await audio.prepare(notes.slice(0, 5));
+    expect(cachedBytes(audio)).toBe(5 * bytes);
+    await audio.prepare(notes, undefined, undefined, 1);
+    expect(audio.samples.size).toBe(8);
+    expect(cachedBytes(audio)).toBeLessThan(bytes);
+    expect(fetcher).toHaveBeenCalledTimes(8);
+    expect(audio.error).toBe("");
+  });
+
+  it("leaves a sounding recording whole when it cuts others to fit", async () => {
+    const { audio, context } = cutting();
+    const bytes = 255 * 1024 * 1024;
+    for (const pitch of [60, 66])
+      audio.samples.set(fileFor(pitch), {
+        ...sizedBuffer(bytes),
+        sampleRate,
+        getChannelData: () => ramp,
+      } as unknown as AudioBuffer);
+    instrumentMetadata.files = {
+      [fileFor(72)]: { duration: 20, channels: 2 },
+    };
+    context.decodeAudioData.mockImplementation(async () => whole());
+    await audio.unlock();
+    audio.tone(60, 0.8, 0, 1);
+    const notes = [60, 66, 72].map((pitch, i) => played(i, pitch, 0, 9));
+    await audio.prepare(notes, undefined, undefined, 1);
+    expect(audio.samples.get(fileFor(60))!.length * 8).toBe(bytes);
+    expect(audio.samples.get(fileFor(66))!.length * 8).toBeLessThan(bytes);
+    expect(audio.samples.has(fileFor(72))).toBe(true);
   });
 });

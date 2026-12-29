@@ -7,6 +7,7 @@ import {
   type PianoSoundBus,
   type PianoSoundSettings,
   type PianoVoice,
+  type PianoVoices,
 } from "./pianoSound";
 import {
   pianoInstrument,
@@ -31,7 +32,11 @@ export const MAX_PIANO_VOICES = 64;
  */
 export const MAX_OPTIONAL_VOICES = MAX_PIANO_VOICES / 2;
 export const MAX_PIANO_CACHE_BYTES = 512 * 1024 * 1024;
-type PianoNote = Pick<Note, "pitch" | "velocity">;
+/** A song's note, or one to preview. */
+type PianoNote = Pick<Note, "pitch" | "velocity"> & {
+  /** How long a preview sounds, in seconds. Left out, it may ring to the end. */
+  duration?: number;
+};
 const NO_PEDALS: readonly PedalSpan[] = [];
 /** Notes from a song, rather than a pitch and velocity to preview. */
 const isSongNote = (note: PianoNote): note is Note => "soundEnd" in note;
@@ -45,6 +50,10 @@ const FADE_STOP_SECONDS = 0.05;
 const DUE_SECONDS = 0.001;
 /** Length of each voice's attack ramp. */
 const ATTACK_SECONDS = 0.003;
+/** A shorter note is held this long before it is damped. */
+const MIN_HELD_SECONDS = 0.04;
+/** Kept past a cut recording's last use, for rounding and resampling. */
+const CUT_MARGIN_SECONDS = 0.05;
 const MEMORY_MESSAGE =
   "This passage needs too many piano samples. Try a shorter loop.";
 /** The recordings that play these notes. */
@@ -55,6 +64,8 @@ const sampleFiles = (notes: readonly PianoNote[]) =>
       return region ? [region.file] : [];
     }),
   );
+/** A region with a release this long has no damper. */
+const UNDAMPED_SECONDS = 100;
 /** Lower strings take longer to damp. */
 const releaseTimeConstant = (releaseSeconds: number, pitch: number) =>
   Math.max(
@@ -62,10 +73,79 @@ const releaseTimeConstant = (releaseSeconds: number, pitch: number) =>
     0.16,
     Math.min(0.32, 0.24 * 2 ** ((60 - pitch) / 48)),
   );
+/** Seven time constants leave less than 0.1% gain before cleanup. */
+const dampingSeconds = (releaseTime: number) => releaseTime * 7 + 0.02;
+/**
+ * How many seconds of each recording these notes, and the optional voices
+ * they trigger, play at `speed`, from the start of the recording. Without a
+ * speed the notes may be held for any time, as at a Wait gate, and need whole
+ * recordings. So do the undamped treble and the release and noise voices,
+ * which play their recordings to the end.
+ */
+export function recordingSeconds(
+  notes: readonly PianoNote[],
+  events: readonly PianoVoiceEvent[],
+  enabled: PianoVoices,
+  speed?: number,
+) {
+  const seconds = new Map<string, number>();
+  const need = (file: string, value: number) =>
+    seconds.set(file, Math.max(seconds.get(file) ?? 0, value));
+  const damped = (
+    region: Pick<
+      PianoVoiceEvent["region"],
+      "offset" | "releaseSeconds" | "rootPitch" | "tune"
+    >,
+    pitch: number,
+    held: number,
+  ) =>
+    region.offset +
+    (Math.max(MIN_HELD_SECONDS, held) +
+      dampingSeconds(releaseTimeConstant(region.releaseSeconds, pitch)) +
+      CUT_MARGIN_SECONDS) *
+      pianoPlaybackRate(region, pitch);
+  // Duplicate tracks at one onset share a voice, with the longest tail.
+  const ends = new Map<string, number>();
+  for (const note of notes)
+    if (isSongNote(note)) {
+      const key = `${note.pitch}:${note.start}`;
+      ends.set(key, Math.max(ends.get(key) ?? 0, note.soundEnd));
+    }
+  for (const note of notes) {
+    const region = selectPianoRegion(note.pitch, note.velocity);
+    if (!region) continue;
+    const held = isSongNote(note)
+      ? speed === undefined
+        ? Infinity
+        : (ends.get(`${note.pitch}:${note.start}`)! - note.start) / speed
+      : (note.duration ?? Infinity);
+    need(
+      region.file,
+      region.releaseSeconds >= UNDAMPED_SECONDS
+        ? Infinity
+        : damped(region, note.pitch, held),
+    );
+  }
+  for (const { region, pitch, time, songEnd } of events)
+    if (enabled[region.voice])
+      need(
+        region.file,
+        region.voice === "resonance" && speed !== undefined
+          ? damped(
+              region,
+              pitch,
+              Math.max(region.attackSeconds, (songEnd - time) / speed),
+            )
+          : Infinity,
+      );
+  return seconds;
+}
 interface SampleRequest {
   promise: Promise<AudioBuffer>;
   controller: AbortController;
   decoding: boolean;
+  /** How much of the recording to keep, in seconds: the most anyone asked. */
+  seconds: number;
 }
 interface Voice {
   source: AudioBufferSourceNode;
@@ -87,6 +167,11 @@ interface Voice {
   releaseAt: number;
   releaseTime: number | null;
   sampleEnd: number;
+  /**
+   * The latest release that a cut recording leaves room to damp; Infinity for
+   * a whole one, which has died away by its end.
+   */
+  releaseBy: number;
   /** The scheduled notes this voice plays, and the set that records them. */
   ids: readonly string[];
   pass: Set<string>;
@@ -115,6 +200,8 @@ class PianoMemoryError extends Error {}
 export class PianoAudio {
   context: AudioContext | null = null;
   samples = new Map<string, AudioBuffer>();
+  /** Seconds kept of each cached recording that was cut; others are whole. */
+  private kept = new Map<string, number>();
   voices = new Set<Voice>();
   /** Voices fading out after a stop, until their sources end. */
   private fading = new Set<Voice>();
@@ -132,7 +219,14 @@ export class PianoAudio {
   /** The ids of the notes in each list schedule() was given. */
   private noteIds = new WeakMap<readonly Note[], Set<string>>();
   /** The passage that playback prepared, which its optional voices follow. */
-  private playback?: { notes: readonly Note[]; pedals: readonly PedalSpan[] };
+  private playback?: {
+    notes: readonly Note[];
+    pedals: readonly PedalSpan[];
+    /** The slowest speed its recordings are long enough for; 0 for any. */
+    speed: number;
+    /** Loading longer recordings, since playback slowed. */
+    longer?: AbortController;
+  };
   private voiceEventCache?: {
     notes: readonly Note[];
     pedals: readonly PedalSpan[];
@@ -194,13 +288,36 @@ export class PianoAudio {
   private bufferBytes(buffer: AudioBuffer) {
     return buffer.length * buffer.numberOfChannels * 4;
   }
-  private estimateBytes(file: string, context: AudioContext) {
+  private estimateBytes(file: string, context: AudioContext, seconds: number) {
     const info = pianoInstrument.files?.[file];
     return info
-      ? (Math.ceil(info.duration * context.sampleRate) + 256) *
+      ? (Math.ceil(Math.min(info.duration, seconds) * context.sampleRate) +
+          256) *
           info.channels *
           4
       : 32 * 1024 * 1024;
+  }
+  /** Whether a recording is cached, with at least its first `seconds`. */
+  private covers(file: string, seconds: number) {
+    return (
+      this.samples.has(file) && (this.kept.get(file) ?? Infinity) >= seconds
+    );
+  }
+  /** The first `seconds` of a recording, or the same buffer if it is no longer. */
+  private cut(buffer: AudioBuffer, seconds: number, context: AudioContext) {
+    const length = Math.ceil(seconds * buffer.sampleRate);
+    if (!(length < buffer.length)) return buffer;
+    const short = context.createBuffer(
+      buffer.numberOfChannels,
+      length,
+      buffer.sampleRate,
+    );
+    for (let channel = 0; channel < buffer.numberOfChannels; channel++)
+      short.copyToChannel(
+        buffer.getChannelData(channel).subarray(0, length),
+        channel,
+      );
+    return short;
   }
   /**
    * Recordings that are sounding, scheduled, or being prepared. A voice that
@@ -225,6 +342,7 @@ export class PianoAudio {
       if (used + bytes <= MAX_PIANO_CACHE_BYTES) break;
       if (inUse.has(file)) continue;
       this.samples.delete(file);
+      this.kept.delete(file);
       used -= this.bufferBytes(buffer);
       // A fading source still holds the buffer; end it now to free the memory.
       for (const voice of this.fading)
@@ -238,26 +356,48 @@ export class PianoAudio {
     if (used + bytes > MAX_PIANO_CACHE_BYTES)
       throw new PianoMemoryError(MEMORY_MESSAGE);
   }
+  /**
+   * Load a recording and keep its first `seconds`. A decoder always decodes
+   * all of it, but a song plays only the start of most recordings: the rest
+   * would fill most of the cache.
+   */
   private loadSample(
     file: string,
     context: AudioContext,
+    seconds: number,
   ): Promise<AudioBuffer> {
     const cached = this.samples.get(file);
-    if (cached) {
+    if (cached && this.covers(file, seconds)) {
       // makeRoom() evicts in Map order; keep recently used recordings last.
       this.samples.delete(file);
       this.samples.set(file, cached);
       return Promise.resolve(cached);
     }
+    // A shorter cut stays cached, and in use, until its replacement is ready.
+    const replaced = () => {
+      const buffer = this.samples.get(file);
+      return buffer ? this.bufferBytes(buffer) : 0;
+    };
+    const size = Math.max(
+      0,
+      this.estimateBytes(file, context, seconds) - replaced(),
+    );
     const pending = this.pending.get(file);
-    if (pending) return pending.promise;
+    if (pending) {
+      // It is cut once it is decoded, so it can still be kept for longer.
+      if (seconds > pending.seconds) {
+        this.makeRoom(size - (this.reserved.get(file) ?? 0));
+        this.reserved.set(file, size);
+        pending.seconds = seconds;
+      }
+      return pending.promise;
+    }
     const controller = new AbortController();
     const signal = AbortSignal.any([
       controller.signal,
       AbortSignal.timeout(30000),
     ]);
     // Reserve last: nothing above may throw and leave the memory reserved.
-    const size = this.estimateBytes(file, context);
     this.makeRoom(size);
     this.reserved.set(file, size);
     let request!: SampleRequest;
@@ -271,11 +411,17 @@ export class PianoAudio {
       const bytes = await response.arrayBuffer();
       signal.throwIfAborted();
       request.decoding = true;
-      const buffer = await context.decodeAudioData(bytes);
+      const whole = await context.decodeAudioData(bytes);
       signal.throwIfAborted();
+      const buffer = this.cut(whole, request.seconds, context);
+      // No one can ask this request for more of the recording from here on.
+      this.pending.delete(file);
       this.reserved.delete(file);
-      this.makeRoom(this.bufferBytes(buffer));
+      this.makeRoom(this.bufferBytes(buffer) - replaced());
+      this.samples.delete(file);
       this.samples.set(file, buffer);
+      if (buffer === whole) this.kept.delete(file);
+      else this.kept.set(file, request.seconds);
       return buffer;
     })().finally(() => {
       if (this.pending.get(file) === request) {
@@ -283,7 +429,7 @@ export class PianoAudio {
         this.reserved.delete(file);
       }
     });
-    request = { promise, controller, decoding: false };
+    request = { promise, controller, decoding: false, seconds };
     this.pending.set(file, request);
     return promise;
   }
@@ -325,6 +471,7 @@ export class PianoAudio {
   private async loadAll(
     files: readonly string[],
     context: AudioContext,
+    seconds: ReadonlyMap<string, number>,
     signal?: AbortSignal,
   ) {
     let next = 0;
@@ -334,7 +481,7 @@ export class PianoAudio {
         while (!signal?.aborted && next < files.length) {
           const file = files[next++];
           try {
-            await this.loadSample(file, context);
+            await this.loadSample(file, context, seconds.get(file) ?? Infinity);
           } catch (error) {
             failures.push(error);
           }
@@ -343,31 +490,42 @@ export class PianoAudio {
     );
     return failures;
   }
-  /** The decoded size of a recording, or its estimate before it loads. */
-  private cachedBytes(file: string, context: AudioContext) {
-    const buffer = this.samples.get(file);
-    return buffer
+  /**
+   * The cached size of a recording, or its estimate before it loads, or loads
+   * again to keep the first `seconds`.
+   */
+  private cachedBytes(file: string, context: AudioContext, seconds = 0) {
+    const buffer = this.samples.get(file),
+      needed = Math.max(seconds, this.pending.get(file)?.seconds ?? 0);
+    return buffer && this.covers(file, needed)
       ? this.bufferBytes(buffer)
-      : this.estimateBytes(file, context);
+      : this.estimateBytes(file, context, needed || Infinity);
   }
   /**
    * Load the recordings these notes need. With `pedals`, the notes are a
    * song passage to play, and the enabled optional voices it triggers load
    * too: only those that fit beside the notes' own recordings, since the
-   * passage plays without them.
+   * passage plays without them. With `speed`, only as much of each recording
+   * is kept as the passage plays at that speed. Leave it out for Wait for me,
+   * which holds notes for as long as the student takes.
    */
   async prepare(
     notes: readonly PianoNote[],
     signal?: AbortSignal,
     pedals?: readonly PedalSpan[],
+    speed?: number,
   ) {
     signal?.throwIfAborted();
     const context = this.context;
     if (!context) throw new Error("Enable piano audio first.");
     const files = [...sampleFiles(notes)];
-    const optional = pedals
-      ? this.voiceFiles(notes, pedals).filter((file) => !files.includes(file))
+    const events = pedals
+      ? pianoVoiceEvents(notes.filter(isSongNote), pedals)
       : [];
+    const optional = pianoVoiceFiles(events, this.sound.voices).filter(
+      (file) => !files.includes(file),
+    );
+    const seconds = recordingSeconds(notes, events, this.sound.voices, speed);
     this.preparations++;
     const generation = ++this.preparationGeneration;
     this.error = "";
@@ -414,27 +572,35 @@ export class PianoAudio {
         );
       // Refuse an oversized passage before starting its downloads. Other cached
       // pieces can be evicted, but not a piece that is still loading or playing.
-      let required = 0;
-      for (const file of this.inUse())
-        required += this.cachedBytes(file, context);
-      if (required > MAX_PIANO_CACHE_BYTES)
+      const required = (list: Iterable<string>) => {
+        let bytes = 0;
+        for (const file of list)
+          bytes += this.cachedBytes(file, context, seconds.get(file));
+        return bytes;
+      };
+      if (
+        required(new Set([...this.inUse(), ...optional])) >
+        MAX_PIANO_CACHE_BYTES
+      )
+        this.trim(seconds, new Set(files), context);
+      if (required(this.inUse()) > MAX_PIANO_CACHE_BYTES)
         throw new PianoMemoryError(MEMORY_MESSAGE);
-      const failures = await settle(this.loadAll(files, context, signal));
+      const failures = await settle(
+        this.loadAll(files, context, seconds, signal),
+      );
       if (failures.length) throw failures[0];
       if (optional.length) {
         signal?.throwIfAborted();
-        let used = 0;
-        for (const file of this.inUse())
-          used += this.cachedBytes(file, context);
+        let used = required(this.inUse());
         const fitting = optional.filter((file) => {
-          const bytes = this.cachedBytes(file, context);
+          const bytes = this.cachedBytes(file, context, seconds.get(file));
           if (used + bytes > MAX_PIANO_CACHE_BYTES) return false;
           used += bytes;
           return true;
         });
         pin(fitting);
         // A recording that fails to load only leaves its optional voice out.
-        await settle(this.loadAll(fitting, context, signal));
+        await settle(this.loadAll(fitting, context, seconds, signal));
       }
       if (generation === this.preparationGeneration) this.error = "";
     } catch (error) {
@@ -451,20 +617,84 @@ export class PianoAudio {
     }
   }
   /**
+   * Cut cached recordings that are longer than this passage needs, as after
+   * slower practice or Wait for me, so that it fits. `pinned` lists those it
+   * has pinned itself; any that something else uses stay as they are.
+   */
+  private trim(
+    seconds: ReadonlyMap<string, number>,
+    pinned: ReadonlySet<string>,
+    context: AudioContext,
+  ) {
+    const sounding = new Set([...this.voices].map((voice) => voice.file));
+    for (const [file, needed] of seconds) {
+      const buffer = this.samples.get(file);
+      if (
+        !buffer ||
+        sounding.has(file) ||
+        this.playbackFiles.has(file) ||
+        (this.pins.get(file) ?? 0) > (pinned.has(file) ? 1 : 0)
+      )
+        continue;
+      const short = this.cut(buffer, needed, context);
+      if (short === buffer) continue;
+      this.samples.set(file, short);
+      this.kept.set(file, needed);
+    }
+  }
+  /**
    * The recordings playback keeps from eviction. With `pedals`, they include
    * the optional voices' recordings that loaded. Those that did not fit stay
-   * out of the cache, and their voices stay silent.
+   * out of the cache, and their voices stay silent. `speed` is the one the
+   * passage was prepared for, if any.
    */
-  setPlaybackNotes(notes: readonly PianoNote[], pedals?: readonly PedalSpan[]) {
+  setPlaybackNotes(
+    notes: readonly PianoNote[],
+    pedals?: readonly PedalSpan[],
+    speed = 0,
+  ) {
+    this.releasePlayback();
     this.playbackFiles = sampleFiles(notes);
     // The scheduler takes optional voices from this same passage, so that
     // each one it plays is one whose recording was prepared.
     this.playback = pedals
-      ? { notes: notes.filter(isSongNote), pedals }
+      ? { notes: notes.filter(isSongNote), pedals, speed }
       : undefined;
     if (pedals)
       for (const file of this.voiceFiles(notes, pedals))
         if (this.samples.has(file)) this.playbackFiles.add(file);
+  }
+  /**
+   * Playback changed speed. Slower notes can last longer than the recordings
+   * cut for them, so load longer ones while it plays on. Until one arrives, or
+   * if it cannot, its notes are damped before the cut (see Voice.releaseBy).
+   */
+  setPlaybackSpeed(speed: number) {
+    const { playback, context } = this;
+    if (!playback || !context || speed >= playback.speed) return;
+    playback.speed = speed;
+    playback.longer?.abort();
+    playback.longer = new AbortController();
+    void this.loadAll(
+      [...this.playbackFiles].filter((file) => this.samples.has(file)),
+      context,
+      recordingSeconds(
+        playback.notes,
+        this.voiceEvents(playback.notes, playback.pedals).events,
+        this.sound.voices,
+        speed,
+      ),
+      playback.longer.signal,
+    );
+  }
+  /** Let go of the prepared passage, and of longer recordings on their way. */
+  private releasePlayback() {
+    const longer = this.playback?.longer;
+    this.playbackFiles.clear();
+    this.playback = undefined;
+    if (!longer) return;
+    longer.abort();
+    this.cancelUnusedLoads();
   }
   private disconnect(voice: Voice) {
     this.voices.delete(voice);
@@ -569,10 +799,10 @@ export class PianoAudio {
       return;
     // Hold after the attack ramp, so a just-struck note keeps its full level.
     const hold = Math.max(now, voice.start + voice.attack);
-    voice.releaseAt = Math.max(hold, releaseAt);
+    voice.releaseAt = Math.max(hold, Math.min(releaseAt, voice.releaseBy));
     voice.end = Math.min(
       voice.sampleEnd,
-      voice.releaseAt + voice.releaseTime * 7 + 0.02,
+      voice.releaseAt + dampingSeconds(voice.releaseTime),
     );
     try {
       voice.gain.gain.cancelAndHoldAtTime(hold);
@@ -592,10 +822,7 @@ export class PianoAudio {
       if (voice.start <= now) this.retime(voice, now, Infinity);
   }
   stop(releasePrepared = true) {
-    if (releasePrepared) {
-      this.playbackFiles.clear();
-      this.playback = undefined;
-    }
+    if (releasePrepared) this.releasePlayback();
     const now = this.now();
     for (const voice of this.voices) this.fade(voice, now);
     this.scheduled.clear();
@@ -638,7 +865,7 @@ export class PianoAudio {
     if (velocity <= 0) return true;
     const region = selectPianoRegion(pitch, velocity);
     if (!region) return true;
-    const undamped = region.releaseSeconds >= 100;
+    const undamped = region.releaseSeconds >= UNDAMPED_SECONDS;
     return this.play({
       file: region.file,
       offset: region.offset,
@@ -646,7 +873,7 @@ export class PianoAudio {
       level: pianoLevel(region, velocity),
       when,
       attack: ATTACK_SECONDS,
-      releaseAt: when + Math.max(0.04, duration),
+      releaseAt: when + Math.max(MIN_HELD_SECONDS, duration),
       // A time constant retains a gentle overlap between notes; a short ramp
       // to near-zero sounded like a gate.
       releaseTime: undamped
@@ -692,7 +919,7 @@ export class PianoAudio {
       when,
       attack: Math.max(ATTACK_SECONDS, region.attackSeconds),
       releaseAt: damped
-        ? when + Math.max(0.04, (songEnd - at) / speed)
+        ? when + Math.max(MIN_HELD_SECONDS, (songEnd - at) / speed)
         : Infinity,
       releaseTime: !damped
         ? null
@@ -717,9 +944,17 @@ export class PianoAudio {
     if (!this.admit(request.when, context.currentTime, optional))
       return optional;
     const { when, attack, level, releaseTime, rate, offset } = request;
+    const sampleEnd = when + (buffer.duration - offset) / rate;
+    const releaseBy =
+      releaseTime !== null && this.kept.has(request.file)
+        ? sampleEnd - dampingSeconds(releaseTime)
+        : Infinity;
     // Damping never starts before the attack ramp ends, which would then
     // raise the level again.
-    const releaseAt = Math.max(request.releaseAt, when + attack);
+    const releaseAt = Math.max(
+      Math.min(request.releaseAt, releaseBy),
+      when + attack,
+    );
     let source: AudioBufferSourceNode | undefined, gain: GainNode | undefined;
     try {
       source = context.createBufferSource();
@@ -743,12 +978,10 @@ export class PianoAudio {
         gain.connect(room);
       } else gain.connect(context.destination);
       this.roomUsed = true;
-      // Seven time constants leaves less than 0.1% gain before cleanup.
-      const sampleEnd = when + (buffer.duration - offset) / rate;
       const end =
         releaseTime === null
           ? sampleEnd
-          : Math.min(sampleEnd, releaseAt + releaseTime * 7 + 0.02);
+          : Math.min(sampleEnd, releaseAt + dampingSeconds(releaseTime));
       const voice = {
         source,
         gain,
@@ -761,6 +994,7 @@ export class PianoAudio {
         releaseAt,
         releaseTime,
         sampleEnd,
+        releaseBy,
         ids: request.ids,
         pass: request.pass,
         layer: request.layer,

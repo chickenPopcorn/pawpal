@@ -37,6 +37,8 @@ import {
 const SOUND_UNAVAILABLE = "Piano sound is unavailable. Please try again.";
 /** How hard on-screen keys and computer shortcuts strike, from 0 to 1. */
 const KEY_VELOCITY = 0.6;
+/** How long a key pressed on screen is held on the laptop, in seconds. */
+const KEY_SECONDS = 0.4;
 /** A progress record's content, leaving out when it was saved. */
 const unstamped = ({ updated: _updated, ...rest }: Progress) =>
   JSON.stringify(rest);
@@ -378,7 +380,11 @@ export class Studio {
     try {
       if (!routed)
         await this.prepareAudio(
-          notes.map(({ pitch }) => ({ pitch, velocity: KEY_VELOCITY })),
+          notes.map(({ pitch, duration }) => ({
+            pitch,
+            velocity: KEY_VELOCITY,
+            duration,
+          })),
           generation,
         );
       else if (!pianoOnly) await this.audio.unlock();
@@ -659,6 +665,7 @@ export class Studio {
         anchor: now,
       };
     this.transport.setSpeed(speed, now);
+    this.audio.setPlaybackSpeed(this.transport.speed);
     this.settings.speed = speed;
     // Sounding notes ring on; only notes that have not started change speed.
     if (this.transport.playing) {
@@ -794,17 +801,26 @@ export class Studio {
   private get pedals(): readonly PedalSpan[] {
     return this.song.pedals ?? NO_PEDALS;
   }
-  /** With `pedals`, `notes` are a passage to play, with its optional voices. */
+  /**
+   * With `pedals`, `notes` are a passage to play, with its optional voices, at
+   * `speed` or, without one, held for any time.
+   */
   private async prepareAudio(
-    notes: Pick<Song["notes"][number], "pitch" | "velocity">[],
+    notes: Parameters<PianoAudio["prepare"]>[0],
     generation: number,
     pedals?: readonly PedalSpan[],
+    speed?: number,
   ) {
     await this.audio.unlock();
     if (generation !== this.playGeneration || !notes.length) return;
     const controller = new AbortController();
     this.audioPreparations.add(controller);
-    const preparation = this.audio.prepare(notes, controller.signal, pedals);
+    const preparation = this.audio.prepare(
+      notes,
+      controller.signal,
+      pedals,
+      speed,
+    );
     this.emit();
     try {
       await preparation;
@@ -848,13 +864,17 @@ export class Studio {
           replay ?? this.transport.loop,
         ),
         laptop = routed ? NO_NOTES : played;
+      // Wait for me holds notes for as long as the student takes.
+      const speed =
+        this.settings.mode === "wait" ? undefined : this.transport.speed;
       this.midiRouted = routed && played.length > 0;
       this.midi.player.stop();
       this.audio.stop();
       // Browser audio is not needed for the music then, and may be
       // unavailable. The metronome still clicks on the laptop, if it can.
       let clickable = true;
-      if (!routed) await this.prepareAudio(laptop, generation, this.pedals);
+      if (!routed)
+        await this.prepareAudio(laptop, generation, this.pedals, speed);
       else if (this.clicking)
         await this.audio.unlock().catch(() => {
           // The music plays on the piano at once, without a silent count-in.
@@ -880,7 +900,9 @@ export class Studio {
         (this.position < this.loopStart || this.position >= this.loopEnd)
       )
         this.seek(this.loopStart);
-      this.audio.setPlaybackNotes(laptop, this.pedals);
+      this.audio.setPlaybackNotes(laptop, this.pedals, speed);
+      // The speed can change while the recordings load.
+      this.audio.setPlaybackSpeed(this.transport.speed);
       const now = this.audio.now();
       if (this.clicking && clickable) {
         // A bar's count-in first. tick() starts playback where it ends.
@@ -1200,14 +1222,17 @@ export class Studio {
     }
     if (on) {
       const generation = this.playGeneration;
-      void this.prepareAudio([{ pitch, velocity: KEY_VELOCITY }], generation)
+      void this.prepareAudio(
+        [{ pitch, velocity: KEY_VELOCITY, duration: KEY_SECONDS }],
+        generation,
+      )
         .then(() => {
           if (
             generation === this.playGeneration &&
             this.virtualRequests.get(pitch) === request &&
             this.input.down.has(pitch)
           )
-            this.audio.tone(pitch, KEY_VELOCITY, this.audio.now(), 0.4);
+            this.audio.tone(pitch, KEY_VELOCITY, this.audio.now(), KEY_SECONDS);
         })
         .catch(() => {
           if (generation !== this.playGeneration) return;
