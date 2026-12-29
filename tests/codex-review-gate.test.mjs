@@ -2012,6 +2012,67 @@ describe("Security Reviews that Codex starts itself", () => {
     await expect(f.run()).resolves.toMatchObject({ state: "pending" });
   });
 
+  it("counts a review of any format published during the run", async () => {
+    const f = fixture({
+      reviews: [
+        receipt({ submittedAt: BEFORE }),
+        receipt({
+          id: "review-2",
+          databaseId: 102,
+          submittedAt: START,
+          body: "A result in a format the gate does not know.",
+        }),
+      ],
+    });
+    await expect(f.run()).resolves.toMatchObject({ state: "pending" });
+  });
+
+  it.each([
+    ["posted", START],
+    ["edited", "2026-10-17T06:01:00Z"],
+  ])(
+    "stays pending when Codex %s another comment during the run",
+    async (_, created_at) => {
+      const f = fixture({
+        comments: [
+          securityReceipt({
+            id: 28,
+            created_at,
+            updated_at: START,
+            body: "A result in a format the gate does not know.",
+          }),
+        ],
+      });
+      await expect(f.run()).resolves.toMatchObject({ state: "pending" });
+    },
+  );
+
+  it("ignores another Codex comment from before the run", async () => {
+    const f = fixture({
+      comments: [
+        securityReceipt({
+          id: 28,
+          created_at: "2026-10-17T06:01:00Z",
+          updated_at: "2026-10-17T06:01:00Z",
+          body: "A result of an earlier review.",
+        }),
+      ],
+    });
+    await expect(f.run()).resolves.toMatchObject({ state: "success" });
+  });
+
+  it("stays pending when an earlier receipt was edited during the run", async () => {
+    const earlier = (id, created_at, updated_at = created_at) =>
+      securityReceipt({ id, created_at, updated_at });
+    const f = fixture({
+      comments: [
+        earlier(28, "2026-10-17T06:01:00Z", "2026-10-17T06:02:30Z"),
+        earlier(29, "2026-10-17T06:01:30Z"),
+      ],
+    });
+    await expect(f.run()).resolves.toMatchObject({ state: "pending" });
+  });
+
   it("is not affected by reviews from before the run or of other commits", async () => {
     const f = fixture({
       reviews: [

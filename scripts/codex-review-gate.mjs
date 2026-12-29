@@ -406,9 +406,9 @@ async function securityReceiptResolution(
     (a, b) =>
       Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id,
   );
-  const receipt = receipts[0];
-  // Only a receipt untouched since this run started belongs to an earlier run.
-  if (!receipt || Date.parse(receipt.updated_at) < started)
+  // Only receipts untouched since this run started belong to earlier runs. An
+  // older one edited since then may hold this run's result.
+  if (receipts.every((receipt) => Date.parse(receipt.updated_at) < started))
     return silentSecurityResolution(
       github,
       repo,
@@ -416,7 +416,9 @@ async function securityReceiptResolution(
       sha,
       summary,
       checkpoint,
+      comments,
     );
+  const receipt = receipts[0];
   const created = Date.parse(receipt.created_at);
   if (
     created < started ||
@@ -483,6 +485,7 @@ async function silentSecurityResolution(
   sha,
   summary,
   checkpoint,
+  comments,
 ) {
   // Everything else must already pass, including freshness.
   if (
@@ -519,9 +522,21 @@ async function silentSecurityResolution(
     );
   if (!approved)
     return Date.now() - completed < REACTION_SETTLE_MS ? "settling" : "silent";
-  // A review published on this commit since the run started contradicts it.
-  const review = await latestCodexReceipt(github, repo, number, sha);
-  if (review && Date.parse(review.submittedAt) >= checkpoint.rs)
+  // Anything else Codex published since the run started, in any format, may be
+  // the result that is missing: a comment, or a review on this commit.
+  if (
+    comments.some(
+      (comment) =>
+        isTrustedCodexComment(comment) &&
+        !isTrustedSummary(comment) &&
+        !(Date.parse(comment.updated_at) < checkpoint.rs),
+    )
+  )
+    return "silent";
+  const reviews = await codexReviews(github, repo, number, sha);
+  if (
+    reviews.some(({ submittedAt }) => Date.parse(submittedAt) >= checkpoint.rs)
+  )
     return "silent";
   return securityThreadResolution(github, repo, number);
 }
@@ -591,7 +606,8 @@ function isCodexActor(author) {
   );
 }
 
-async function latestCodexReceipt(github, repo, number, sha) {
+/** Every review Codex published on this commit, whatever its format. */
+async function codexReviews(github, repo, number, sha) {
   const query = `query($owner:String!,$name:String!,$number:Int!,$cursor:String) {
     repository(owner:$owner,name:$name) {
       pullRequest(number:$number) {
@@ -606,8 +622,7 @@ async function latestCodexReceipt(github, repo, number, sha) {
       }
     }
   }`;
-  let latest;
-  let ambiguous = false;
+  const published = [];
   let cursor = null;
   const seen = new Set();
   do {
@@ -644,21 +659,8 @@ async function latestCodexReceipt(github, repo, number, sha) {
           !Number.isSafeInteger(review.author.databaseId))
       )
         throw new Error("Incomplete GitHub review receipt.");
-      if (
-        isCodexActor(review.author) &&
-        review.commit.oid === sha &&
-        review.body.trimStart().startsWith("<!-- codex-review-receipt:v1 -->")
-      ) {
-        const at = Date.parse(review.submittedAt);
-        if (!latest || at > Date.parse(latest.submittedAt)) {
-          latest = review;
-          ambiguous = false;
-        } else if (
-          at === Date.parse(latest.submittedAt) &&
-          review.id !== latest.id
-        )
-          ambiguous = true;
-      }
+      if (isCodexActor(review.author) && review.commit.oid === sha)
+        published.push(review);
     }
     if (!reviews.pageInfo.hasNextPage) break;
     cursor = reviews.pageInfo.endCursor;
@@ -666,6 +668,22 @@ async function latestCodexReceipt(github, repo, number, sha) {
       throw new Error("Incomplete GitHub review-receipt pagination.");
     seen.add(cursor);
   } while (true);
+  return published;
+}
+
+async function latestCodexReceipt(github, repo, number, sha) {
+  let latest;
+  let ambiguous = false;
+  for (const review of await codexReviews(github, repo, number, sha)) {
+    if (!review.body.trimStart().startsWith("<!-- codex-review-receipt:v1 -->"))
+      continue;
+    const at = Date.parse(review.submittedAt);
+    if (!latest || at > Date.parse(latest.submittedAt)) {
+      latest = review;
+      ambiguous = false;
+    } else if (at === Date.parse(latest.submittedAt) && review.id !== latest.id)
+      ambiguous = true;
+  }
   if (ambiguous) throw new Error("Ambiguous latest Codex review receipt.");
   return latest;
 }

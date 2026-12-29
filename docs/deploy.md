@@ -93,8 +93,10 @@ hold:
   retarget, and the Code Review recorded no findings.
 - The 👍 is from the Codex app's account, is its only reaction, and is dated
   after both completions.
-- No receipt or review was published on that commit since the Security Review
-  started, and every Codex finding thread is resolved.
+- Since the Security Review started, Codex published no review on that commit
+  and, apart from its review summary, posted or edited no comment. The format
+  does not matter.
+- Every Codex finding thread is resolved.
 
 The 👍 follows the completion by a few seconds. If it is missing, the gate
 waits up to a minute and checks once more. After that it stays pending and its
