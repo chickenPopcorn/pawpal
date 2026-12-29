@@ -11,7 +11,7 @@ const fake = vi.hoisted(() => ({
   settings: { names: false, mode: "listen" },
   practice: { hit: new Set(), missed: new Set() },
   transport: { playing: false },
-  input: { down: new Set<number>() },
+  input: { down: new Set<number>(), sounding: new Set<number>() },
   position: 0,
   virtual: vi.fn(),
 }));
@@ -162,6 +162,15 @@ it("draws the current position and releases the renderer on fallback", async () 
   const before = view.draw.mock.calls.length;
   await mount();
   expect(view.draw.mock.calls).toHaveLength(before);
+  // MIDI reset and window blur clear these same Set objects in place.
+  fake.input.down.add(60);
+  fake.input.sounding.add(60);
+  await mount();
+  fake.input.down.clear();
+  await mount();
+  fake.input.sounding.clear();
+  await mount();
+  expect(view.draw.mock.calls).toHaveLength(before + 3);
   await act(async () => {
     box.querySelector("canvas")!.dispatchEvent(new Event("webglcontextlost"));
   });

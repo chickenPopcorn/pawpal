@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 
 export const HandControls = memo(function HandControls({
   enabled,
@@ -19,6 +19,14 @@ export const HandControls = memo(function HandControls({
   partial?: boolean;
   correction?: string;
 }) {
+  const toggle = useRef<HTMLButtonElement>(null);
+  const retryFocused = useRef(false);
+  useLayoutEffect(() => {
+    if (!failed && retryFocused.current) {
+      retryFocused.current = false;
+      toggle.current?.focus({ preventScroll: true });
+    }
+  }, [failed]);
   return (
     <div
       className={
@@ -31,11 +39,12 @@ export const HandControls = memo(function HandControls({
     >
       <button
         type="button"
+        ref={toggle}
         className="combined-toggle"
         aria-pressed={enabled}
-        disabled={!!unavailable || failed}
+        aria-disabled={!!unavailable || failed}
         title={unavailable ?? "Show fingering on the piano"}
-        onClick={onToggle}
+        onClick={unavailable || failed ? undefined : onToggle}
       >
         <svg
           viewBox="0 0 24 24"
@@ -60,7 +69,17 @@ export const HandControls = memo(function HandControls({
             : (unavailable ?? (partial ? "Some fingering unavailable" : "")))}
       </span>
       {failed ? (
-        <button type="button" onClick={onRetry} className="retry-piano">
+        <button
+          type="button"
+          onClick={onRetry}
+          className="retry-piano"
+          onFocus={() => {
+            retryFocused.current = true;
+          }}
+          onBlur={() => {
+            retryFocused.current = false;
+          }}
+        >
           Retry 3D piano
         </button>
       ) : (

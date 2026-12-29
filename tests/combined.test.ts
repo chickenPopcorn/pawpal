@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  assignments,
+  instrument,
   hasCombined,
   prepare,
   pairedPose,
@@ -54,6 +56,22 @@ describe("Combined motion", () => {
       expect(hasCombined({ ...s, id, library: { book: "classical" } })).toBe(
         false,
       );
+    }
+  });
+  it("keeps right-only fingertips aligned to a full keyboard with a low bass track", () => {
+    const right = event(60, 0, 1);
+    const song = batch([event(36, 0, 5, "left"), right]);
+    const keyboard = instrument(song);
+    const expected = keyboard.keys.find((key) => key.pitch === 60)!;
+    expect(expected.cx).toBe(14.5);
+    for (const skip of [false, true]) {
+      if (skip) song.tracks[0].hand = "off";
+      const selected = assignments(song, [right]);
+      expect(selected.keys).toEqual(keyboard.keys);
+      const plan = prepare(song, selected);
+      const [left, hand] = demonstration(plan, 0, true, new Set());
+      expect(left).toBeUndefined();
+      expect(hand!.fingers[0].tip[0]).toBeCloseTo(expected.cx);
     }
   });
   it("uses a common center for reachable notes and moves for a distant target", () => {

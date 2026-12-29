@@ -148,7 +148,8 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
         .locator(".combined-piano canvas[aria-hidden]")
         .dispatchEvent("webglcontextlost");
       await expect(pad).toHaveAttribute("data-renderer", "canvas");
-      await page.getByRole("button", { name: "Retry 3D piano" }).click();
+      await page.getByRole("button", { name: "Retry 3D piano" }).press("Enter");
+      await expect(toggle).toBeFocused();
       await expect(pad).toHaveAttribute("data-renderer", "webgl");
       for (const name of ["Wait for me", "Rhythm"]) {
         const mode = page.getByRole("button", { name, exact: true });
@@ -258,6 +259,15 @@ for (const fallback of [false, true]) {
           page.getByRole("button", { name: "Retry 3D piano" }),
         ).toBeVisible();
         await expect(toggle).toBeDisabled();
+        const retry = page.getByRole("button", { name: "Retry 3D piano" });
+        await retry.press("Enter");
+        await expect(retry).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(play).toHaveText("Play");
+        await expect(page.locator(".fullscreen-toggle")).toHaveAttribute(
+          "aria-expanded",
+          "false",
+        );
       } else {
         await expect(piano).toHaveAttribute("data-renderer", "webgl");
       }

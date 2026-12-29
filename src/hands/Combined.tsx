@@ -48,7 +48,7 @@ export function Combined({
   const [retry, setRetry] = useState(0);
   const [poseError, setPoseError] = useState(false);
   const notes = studio.notes;
-  const source = useMemo(() => assignments({ ...song, notes }), [song, notes]);
+  const source = useMemo(() => assignments(song, notes), [song, notes]);
   const available = source.notes.length > 0;
   const show = enabled && available && !failed;
   const paint = useRef<(() => void) | null>(null);
@@ -66,7 +66,9 @@ export function Combined({
     notes,
     position,
     input.down,
+    input.down.size,
     input.sounding,
+    input.sounding.size,
     practice,
     practice.hit.size,
     practice.missed.size,
@@ -158,8 +160,8 @@ export function Combined({
       .then(({ scene }) => {
         if (!active) return;
         renderer.current = scene(gl);
-        setFailed(false);
         renderFrame();
+        if (!broken) setFailed(false);
       })
       .catch(failure);
     return () => {
@@ -194,7 +196,6 @@ export function Combined({
         onToggle={onToggle}
         seconds={seconds}
         onRetry={() => {
-          setFailed(false);
           setRetry((v) => v + 1);
         }}
         unavailable={

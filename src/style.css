@@ -3214,7 +3214,11 @@ footer a {
   margin-left: auto;
   text-decoration: underline;
 }
-.hand-controls button:enabled:hover {
+.hand-controls .combined-toggle[aria-disabled="true"] {
+  cursor: default;
+  color: #bdc6db;
+}
+.hand-controls button:not([aria-disabled="true"]):hover {
   background: #252c44;
 }
 .hands-switch {

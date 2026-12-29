@@ -194,13 +194,15 @@ export function instrument(song: Song) {
 
 type Gap = { side: number; start: number; end: number };
 /** Keep unreliable assignments out of the animation, never out of playback. */
-export function assignments(song: Song) {
+export function assignments(song: Song, selected = song.notes) {
+  // Filter the attacks, never the keyboard. Even a skipped bass track
+  // determines the left edge of the instrument and its touch coordinates.
   const { width, keys } = instrument(song);
   const map = new Map(keys.map((k) => [k.pitch, k]));
   const hands = new Map(song.tracks.map((t) => [t.id, t.hand]));
   const notes: Strike[] = [];
   const gaps: Gap[] = [];
-  for (const group of chords(song.notes)) {
+  for (const group of chords(selected)) {
     for (const [side, hand] of (["left", "right"] as const).entries()) {
       const attacks = group.notes.filter((n) => hands.get(n.track) === hand);
       if (!attacks.length) continue;
