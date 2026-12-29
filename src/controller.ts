@@ -70,7 +70,10 @@ export class Studio {
   private virtualRequests = new Map<number, number>();
   private nextVirtualRequest = 0;
   private destroyed = false;
+  // Only selectedNotes can become scoring targets or drive the hand guide.
   private selectedNotes: Song["notes"] = [];
+  private playbackNotes: readonly Note[] = NO_NOTES;
+  accompanimentHand: "left" | "right" | null = null;
   scoringEpoch = 0;
   // Where the current loop pass began. Earlier presses in this scoring
   // session belong to the previous pass.
@@ -248,13 +251,6 @@ export class Studio {
         (n.start >= this.loopStart - 0.001 && n.start < this.loopEnd),
     );
   }
-  /**
-   * Whether the app plays the student part: only Listen does. In Wait for me
-   * and Rhythm the student plays it.
-   */
-  private get listening() {
-    return this.settings.mode === "listen";
-  }
   /** Notes that sound within the passage: all of them without a loop. */
   private inPassage(notes: readonly Note[], passage: [number, number] | null) {
     return passage
@@ -273,17 +269,8 @@ export class Studio {
       ? 12 * this.written.duet.octaves
       : 0;
   }
-  /** What playback sounds with `duet`: the student part in Listen, and `duet`. */
-  private withStudent(duet: readonly Note[]): readonly Note[] {
-    if (!this.listening) return duet;
-    return duet.length ? [...this.notes, ...duet] : this.notes;
-  }
-  /** Whether playback sounds anything on the laptop, without a MIDI output. */
   private get audible() {
-    return (
-      !this.midi.player.connected &&
-      (this.listening || this.duetNotes.length > 0)
-    );
+    return !this.midi.player.connected && this.playbackNotes.length > 0;
   }
   /**
    * Whether the metronome clicks: not in Wait for me, where the music waits
@@ -323,12 +310,24 @@ export class Studio {
   }
   private refreshSelection() {
     const hands = new Map(this.song.tracks.map((t) => [t.id, t.hand]));
-    this.selectedNotes = this.song.notes.filter((n) => {
-      const hand = hands.get(n.track);
-      return hand === "left"
-        ? this.settings.left
-        : hand === "right" && this.settings.right;
-    });
+    const selected: Note[] = [],
+      playback: Note[] = [];
+    const { left, right, mode } = this.settings;
+    this.accompanimentHand = null;
+    for (const note of this.song.notes) {
+      const hand = hands.get(note.track);
+      if (hand !== "left" && hand !== "right") continue;
+      if (this.settings[hand]) {
+        selected.push(note);
+        if (mode === "listen") playback.push(note);
+      } else if (left !== right) {
+        // The other student hand follows the same transposition as the learner.
+        playback.push(note);
+        this.accompanimentHand = hand;
+      }
+    }
+    this.selectedNotes = selected;
+    this.playbackNotes = playback.concat(this.duetNotes);
   }
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -592,11 +591,14 @@ export class Studio {
     this.settings.mode = mode;
     this.rebuild();
   }
-  /** Each hand turns on and off on its own; both may be off. */
+  /** Switch practice hands in place, but never start a paused piece. */
   hand(hand: "left" | "right") {
+    const resume = this.playing || this.playbackPending;
     this.pause();
     this.settings[hand] = !this.settings[hand];
     this.rebuild();
+    if (resume && (this.notes.length || this.accompanimentHand))
+      void this.play();
   }
   /** The teacher duet turns on and off; the student part moves with it. */
   duet() {
@@ -827,7 +829,7 @@ export class Studio {
     this.cancelPlaybackPreparation();
     const generation = this.playGeneration;
     this.playbackPending = true;
-    if (!this.notes.length) {
+    if (!this.notes.length && !this.accompanimentHand) {
       this.playbackPending = false;
       this.notice =
         this.settings.left || this.settings.right
@@ -842,7 +844,7 @@ export class Studio {
       // A MIDI output plays it all, so the laptop prepares nothing.
       const routed = this.midi.player.connected,
         played = this.inPassage(
-          this.withStudent(this.duetNotes),
+          this.playbackNotes,
           replay ?? this.transport.loop,
         ),
         laptop = routed ? NO_NOTES : played;
@@ -986,8 +988,8 @@ export class Studio {
         this.position = this.transport.update(now, this.waitGate);
         this.clickFrom = this.loopStart;
       }
-      // The duet's sounding notes wait at a gate with the learner.
-      if (this.transport.held && !held && this.duetNotes.length)
+      // Sustain the accompaniment while the learner is at a Wait gate.
+      if (this.transport.held && !held && this.playbackNotes.length)
         this.audio.hold();
       // Practice time counts while someone plays along: not in Listen, and
       // not once the keys have been quiet for a while, such as a Wait gate
@@ -1044,19 +1046,14 @@ export class Studio {
       this.emit();
     }
   }
-  /**
-   * Schedule what sounds next: the student part in Listen, and the duet, on
-   * the MIDI output if there is one and otherwise on the laptop. In Wait mode
-   * the duet waits too: its notes from the next gate on sound once the
-   * student plays that gate.
-   */
+  // Never schedule a simultaneous accompaniment attack ahead of the learner.
+  private beforeGate(gate: number | undefined) {
+    return gate === undefined
+      ? this.playbackNotes
+      : this.playbackNotes.filter((note) => note.start < gate - 0.001);
+  }
   private scheduleAudio() {
-    const gate = this.waitGate,
-      notes = this.withStudent(
-        gate === undefined
-          ? this.duetNotes
-          : this.duetNotes.filter((note) => note.start < gate - 0.001),
-      );
+    const notes = this.beforeGate(this.waitGate);
     if (this.midi.player.connected) {
       this.midi.player.schedule(
         notes,
@@ -1068,15 +1065,12 @@ export class Studio {
       return;
     }
     // A Wait loop's next pass is scheduled ahead, before its gates come
-    // back, so it starts only the duet notes before its first gate.
+    // back, so play only accompaniment before the first gate of that pass.
     const first =
         this.settings.mode === "wait" && this.transport.loop
           ? this.practice.groups[0]?.start
           : undefined,
-      next =
-        first === undefined
-          ? notes
-          : this.duetNotes.filter((note) => note.start < first - 0.001);
+      next = first === undefined ? notes : this.beforeGate(first);
     this.audio.schedule(notes, this.transport, this.pedals, next);
   }
   receive(data: Uint8Array, timestamp: number, lost = false) {
@@ -1140,9 +1134,9 @@ export class Studio {
         if (advanced) {
           this.transport.resume(this.position, now);
           this.notice = "";
-          if (this.duetNotes.length) {
-            // Held duet notes end where they are written from here, and its
-            // notes at this gate sound with the student's key.
+          if (this.playbackNotes.length) {
+            // Release sustained notes on the resumed clock and sound any
+            // accompaniment at this gate together with the student's key.
             this.audio.reschedule(this.transport);
             this.scheduleAudio();
           }

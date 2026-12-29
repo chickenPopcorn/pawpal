@@ -273,12 +273,14 @@ const PracticeControls = memo(function PracticeControls({
   right,
   duet,
   hasDuet,
+  accompanimentHand,
 }: {
   mode: Mode;
   left: boolean;
   right: boolean;
   duet: boolean;
   hasDuet: boolean;
+  accompanimentHand: "left" | "right" | null;
 }) {
   const tabs = useRef<HTMLDivElement>(null);
   const indicator = useActiveIndicator(tabs, mode);
@@ -330,12 +332,37 @@ const PracticeControls = memo(function PracticeControls({
         {(["left", "right"] as const).map((hand) => (
           <button
             key={hand}
-            title={hand === "left" ? "Left hand" : "Right hand"}
+            title={
+              accompanimentHand === hand
+                ? `Paw Pal plays the ${hand} hand. Select to practice it.`
+                : `Practice the ${hand} hand`
+            }
+            aria-description={
+              accompanimentHand === hand
+                ? "Played automatically by Paw Pal"
+                : undefined
+            }
             aria-label={hand === "left" ? "Left" : "Right"}
             aria-pressed={hand === "left" ? left : right}
             onClick={() => studio.hand(hand)}
           >
-            <span className={`swatch ${hand}`} />
+            {accompanimentHand === hand ? (
+              <svg
+                aria-hidden="true"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14" />
+              </svg>
+            ) : (
+              <span className={`swatch ${hand}`} />
+            )}
             <span className="hand-label">
               {hand === "left" ? "Left" : "Right"}
             </span>
@@ -1350,6 +1377,7 @@ export function App({
                         right={s.right}
                         duet={s.duet}
                         hasDuet={!!studio.song.duet}
+                        accompanimentHand={studio.accompanimentHand}
                       />
                       <div
                         className="transport-buttons"
