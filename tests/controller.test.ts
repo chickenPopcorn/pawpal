@@ -316,6 +316,30 @@ describe("practice studio integration", () => {
     });
   });
 
+  it("draws from the audio clock between ticks and stops at the Wait gate", async () => {
+    const studio = create(
+      song([
+        [60, 0.5],
+        [64, 2],
+      ]),
+    );
+    studio.mode("listen");
+    await studio.play();
+    advance(studio, 0.2);
+    const ticked = studio.position;
+    env.now += 0.007;
+    expect(studio.position).toBe(ticked);
+    expect(studio.livePosition).toBeCloseTo(ticked + 0.007);
+    studio.pause();
+    expect(studio.livePosition).toBe(studio.position);
+
+    studio.mode("wait");
+    studio.seek(0);
+    await studio.play();
+    env.now += 1;
+    expect(studio.livePosition).toBeCloseTo(0.5);
+  });
+
   it("turns optional piano voices off live, and replays from here to load one turned on", async () => {
     const studio = create(
       song([

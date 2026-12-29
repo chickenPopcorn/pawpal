@@ -46,16 +46,37 @@ interface Group {
   pitch: number;
   forward: number;
   tips: number[][];
+  /** Where the palm rests: the shared center, eased toward this chord. */
+  palm: number;
+  /** Which side of the hand strikes, from -2 (thumb) to 2 (little finger). */
+  bias: number;
+  /** How hard the attack lands on the wrist. */
+  force: number;
+  /** Slow rise and fall of the wrist through a phrase. */
+  arch: number;
+  /** When the hand sets off for this chord and when it gets there. */
+  start: number;
+  end: number;
+  hop: number;
+  /** 1 while the hand drifts through a fast run, 0 while it rests in place. */
+  hurry: number;
+  /** Small correction that keeps every key of this chord within reach. */
+  fix: number;
 }
+/** One finger resting on one key, from touching it to letting go. */
+type Contact = { n: Strike; on: number; off: number; x: number; y: number };
 type HandPlan = {
   sign: number;
   frames: Group[];
+  contacts: Contact[][];
   seat: number;
   keys: Key[];
   notes: Strike[];
 };
+// A finger lands this long before the note and carries the key down with it.
+const press = 0.014;
 export function keyDepth(n: Strike, t: number) {
-  return ramp(n.t - 0.042, n.t, t) * (1 - ramp(n.up, n.up + 0.068, t));
+  return clamp((t - n.t + press) / press) * (1 - ramp(n.up, n.up + 0.068, t));
 }
 
 // Compute the intersection of allowable palm positions in thumb-to-pinky coordinates.
@@ -99,6 +120,7 @@ function planHand(
     const span = bounds(targets, sign);
     if (!span) throw Error("Unplayable chord");
     const active = targets.filter((n): n is Strike => !!n);
+    const attacks = active.filter((n) => n.t === time);
     const center =
       active.reduce((a, n) => a + n.key.cx * sign - neutral[n.index], 0) /
       active.length;
@@ -118,6 +140,17 @@ function planHand(
       pitch: 0.033 * active.length,
       forward,
       tips: [],
+      palm: center,
+      bias: mean(attacks.map((n) => n.index - 2)),
+      force:
+        mean(attacks.map((n) => loudness(n))) *
+        (1 + 0.12 * (attacks.length - 1)),
+      arch: 0,
+      start: time,
+      end: time,
+      hop: 0,
+      hurry: 0,
+      fix: 0,
     });
   }
   // Lock a wrist for the longest consecutive run with a common reach.
@@ -136,9 +169,18 @@ function planHand(
       j++;
     }
     const chosen = clamp(sum / (j - i), lo, hi);
-    for (let k = i; k < j; k++) frames[k].center = chosen;
+    for (let k = i; k < j; k++) {
+      const f = frames[k];
+      // Follow the melody a little, without leaving the shared reach.
+      f.palm = clamp(mix(chosen, f.palm, 0.3), lo, hi);
+      f.center = chosen;
+    }
     i = j;
   }
+  drift(frames);
+  const upcoming = Array.from({ length: 5 }, (_, i) =>
+    input.filter((n) => n.index === i),
+  );
   for (const f of frames) {
     const x = f.targets.map((n, i) =>
       n ? n.key.cx * sign - f.center : neutral[i],
@@ -163,6 +205,17 @@ function planHand(
           limits[i][0],
           limits[i][1],
         );
+        // Shape the hand for the key this finger plays next.
+        const next = upcoming[i].find((n) => n.t > f.time);
+        const reach = next ? next.key.cx * sign - f.center : NaN;
+        if (next && reach > limits[i][0] && reach < limits[i][1]) {
+          const ready = 0.4 * (1 - ramp(0.25, 0.75, next.t - f.time));
+          x[i] = mix(
+            x[i],
+            lower <= upper ? clamp(reach, lower, upper) : x[i],
+            ready,
+          );
+        }
       }
     f.tips = f.targets.map((n, i) => {
       const spread = Math.abs(x[i] - neutral[i]);
@@ -171,13 +224,215 @@ function planHand(
         : Math.max(0.52, depth[i] - 0.17 * spread);
       return [
         x[i] * sign,
-        y + (n ? 0 : 0.06 + f.forward * 0.28),
+        // An idle thumb comes forward with the palm, or it would fold up.
+        y + (n ? 0 : 0.06 + f.forward * (i ? 0.28 : 0.7)),
         radius[i] + (n?.key.black ? 0.39 : 0) + (n ? 0 : 0.46),
       ];
     });
     f.center *= sign;
+    f.palm *= sign;
   }
-  return { sign, frames, seat, keys, notes };
+  phrase(frames);
+  frames.forEach((b, k) => {
+    if (k) travel(frames[k - 1], b);
+  });
+  const plan = {
+    sign,
+    frames,
+    contacts: touch(frames, sign),
+    seat,
+    keys,
+    notes,
+  };
+  // Smoothing the path can leave the palm short of a chord. Measure that
+  // once, so the hand is drawn there gradually instead of being pulled.
+  const errors = frames.map((f) => {
+    const at = lean(plan, f.time);
+    return clamp(at * sign, f.lo, f.hi) * sign - at;
+  });
+  frames.forEach((f, k) => (f.fix = errors[k]));
+  // While the hand drifts on, a finger lets go when its key is out of reach.
+  if (frames.some((f) => f.hurry))
+    plan.contacts.forEach((list, i) => {
+      for (const c of list)
+        for (let t = c.on + 0.05; t < c.off; t += 0.01) {
+          const side = (c.x - lean(plan, t)) * sign;
+          if (side < limits[i][0] - 0.1 || side > limits[i][1] + 0.1) c.off = t;
+        }
+    });
+  return plan;
+}
+
+/**
+ * In a fast run the hand has no time to stop at each position. Let it drift
+ * along the straightest line that still reaches every key.
+ */
+function drift(frames: Group[]) {
+  const pace = (a?: Group, b?: Group) => {
+    if (!a || !b) return 0;
+    const gap = b.time - a.time;
+    return (
+      ramp(10, 24, Math.abs(b.palm - a.palm) / gap) * (1 - ramp(0.3, 0.45, gap))
+    );
+  };
+  const quick = frames.map((f, k) =>
+      Math.max(pace(frames[k - 1], f), pace(f, frames[k + 1])),
+    ),
+    // A run stays a run between its shifts.
+    hurry = quick.map((_, k) =>
+      Math.max(
+        ...[-2, -1, 0, 1, 2].map((d) =>
+          frames[k + d] && Math.abs(frames[k + d].time - frames[k].time) < 0.45
+            ? quick[k + d]
+            : 0,
+        ),
+      ),
+    );
+  if (!hurry.some((x) => x > 0)) return;
+  // The finger before is only just letting go, so stay near its key too.
+  const reach = frames.map((f, k) => {
+    const last = frames[k - 1];
+    if (!last || released(last) < f.time - 0.03) return f;
+    const lo = Math.max(f.lo, last.lo - 0.3),
+      hi = Math.min(f.hi, last.hi + 0.3);
+    return lo <= hi ? { lo, hi } : f;
+  });
+  const line = frames.map((f) => f.palm);
+  for (let pass = 0; pass < 60; pass++)
+    for (let k = 0; k < frames.length; k++) {
+      if (!hurry[k]) continue;
+      const f = frames[k],
+        { lo, hi } = reach[k],
+        room = Math.min(0.25, (hi - lo) / 2);
+      let sum = 0,
+        weight = 0;
+      for (const m of [k - 1, k + 1]) {
+        if (!frames[m]) continue;
+        const w = 1 / Math.max(0.03, Math.abs(frames[m].time - f.time));
+        sum += line[m] * w;
+        weight += w;
+      }
+      line[k] = clamp(
+        mix(f.palm, sum / weight, hurry[k]),
+        lo + room,
+        hi - room,
+      );
+    }
+  frames.forEach((f, k) => {
+    if (!hurry[k]) return;
+    f.hurry = hurry[k];
+    f.palm = line[k];
+    f.center = mix(f.center, line[k], hurry[k]);
+  });
+}
+
+const mean = (values: number[]) =>
+  values.reduce((a, b) => a + b, 0) / Math.max(1, values.length);
+const loudness = (n: Strike) => clamp(n.note.velocity || 0.6, 0.1, 1);
+const released = (f: Group) =>
+  Math.max(...f.targets.map((n) => (n ? n.liftAt : f.time)));
+
+/** Raise the wrist through the middle of a phrase and settle it at the ends. */
+function phrase(frames: Group[]) {
+  for (let i = 0; i < frames.length;) {
+    let j = i + 1;
+    while (
+      j < frames.length &&
+      frames[j].time - released(frames[j - 1]) < 0.4 &&
+      frames[j].time - frames[i].time < 5
+    )
+      j++;
+    const from = frames[i].time,
+      length = Math.max(0.001, frames[j - 1].time - from);
+    const height = 0.2 * Math.min(1, length / 1.5);
+    for (let k = i; k < j; k++)
+      frames[k].arch =
+        height * Math.sin((Math.PI * (frames[k].time - from)) / length);
+    i = j;
+  }
+}
+
+/** Time the move into `b`. A long way or a rest leaves time to arrive early. */
+function travel(a: Group, b: Group) {
+  const gap = b.time - a.time,
+    air = Math.abs(b.palm - a.palm),
+    far = ramp(1.2, 4, air),
+    rest = Math.max(0, b.time - Math.max(a.time, released(a)));
+  const needed = mix(
+    Math.min(gap, 0.42),
+    Math.min(gap * 0.8, 0.22 + 0.036 * air),
+    far,
+  );
+  const spare = Math.max(0, gap - needed);
+  const early = Math.min(
+    0.34,
+    spare * 0.45,
+    far * 0.12 + 0.3 * Math.max(0, rest - 0.15),
+  );
+  b.end = b.time - early;
+  b.start = Math.max(
+    a.time,
+    b.end - needed - Math.min(0.35, Math.max(0, rest - needed) * 0.5),
+  );
+  b.hop = Math.max(Math.min(0.6, air * 0.1) * far, 0.4 * ramp(0.15, 1.1, rest));
+}
+
+/** Decide when each finger leaves its key, in time to reach the next one. */
+function touch(frames: Group[], sign: number) {
+  return Array.from({ length: 5 }, (_, i) => {
+    const contacts: Contact[] = [];
+    frames.forEach((f, k) => {
+      const n = f.targets[i];
+      if (!n || contacts.at(-1)?.n === n) return;
+      let off = n.liftAt;
+      const later = frames.findIndex((g, m) => m > k && g.targets[i] !== n);
+      if (later > 0) {
+        const g = frames[later],
+          next = frames.slice(later).find((h) => h.targets[i]);
+        // Let go as the hand gathers speed, or when the reach gives out.
+        const away = Math.abs(g.palm - frames[later - 1].palm),
+          side = (n.key.cx - g.palm) * sign,
+          drifting =
+            g.hurry > 0.5 && side > limits[i][0] && side < limits[i][1];
+        if (away > 1.2 && !drifting)
+          off = Math.min(off, mix(g.start, g.end, Math.cbrt(0.05 / away)));
+        else if (n.liftAt > g.time) off = Math.min(off, g.time);
+        if (next) {
+          const key = next.targets[i]!.key,
+            hop =
+              Math.abs(key.cx - n.key.cx) + (key.black === n.key.black ? 0 : 2);
+          off = Math.min(off, next.time - Math.min(0.24, 0.13 + hop * 0.035));
+        }
+        // Clear the key in time for another finger that repeats it.
+        const taken = frames
+          .slice(k + 1)
+          .find((h) =>
+            h.targets.some(
+              (m, j) => j !== i && m && m !== n && m.key.pitch === n.key.pitch,
+            ),
+          );
+        if (taken) off = Math.min(off, taken.time - 0.1);
+        // Make way for a finger that has to cross over to the other side.
+        const crossing = frames
+          .slice(k + 1)
+          .find((h) =>
+            h.targets.some(
+              (m, j) =>
+                i &&
+                j &&
+                m &&
+                m.t > n.t &&
+                (m.key.cx - n.key.cx) * sign * (j - i) < 0,
+            ),
+          );
+        if (crossing) off = Math.min(off, crossing.time - 0.2);
+        const gap = Math.min((next ?? g).time, taken?.time ?? Infinity) - n.t;
+        off = Math.max(off, n.t + Math.min(0.06, gap * 0.4));
+      }
+      contacts.push({ n, on: n.t, off, x: n.key.cx, y: f.tips[i][1] });
+    });
+    return contacts;
+  });
 }
 
 export function instrument(song: Song) {
@@ -260,9 +515,20 @@ export function prepare(song: Song, source = assignments(song)) {
   return { width, keys, notes, plans, gaps };
 }
 
-export function pose(plan: HandPlan, t: number) {
-  const { frames, sign, seat } = plan;
-  if (!frames.length) return;
+// The hand is drawn from pure functions of song time, so a seek always lands
+// on the same pose. Instead of live springs, each part of the arm reads the
+// same path at its own moment: the wrist a little ahead, the fingertips late.
+type Path = {
+  fix: number;
+  palm: number;
+  forward: number;
+  bias: number;
+  pitch: number;
+  arch: number;
+  leap: number;
+  tips: number[][];
+};
+function path({ frames }: HandPlan, t: number): Path {
   let l = 0,
     r = frames.length;
   while (l < r) {
@@ -272,114 +538,314 @@ export function pose(plan: HandPlan, t: number) {
   }
   const a = frames[Math.max(0, l - 1)],
     b = frames[Math.min(frames.length - 1, l)];
-  const gap = b.time - a.time;
-  const air = Math.abs(b.center - a.center);
-  const travel = Math.min(gap * (air > 4 ? 0.94 : 0.82), 0.28 + 0.046 * air);
-  const u = a === b ? 0 : ramp(b.time - travel, b.time, t);
-  const x = mix(a.center, b.center, u);
-  const lift = 4 * u * (1 - u);
-  // The elbow stays aimed at a stable point on the player's side of the piano.
-  const forearmOffset = clamp((seat - x) * 0.24, -2.4, 2.4);
-  const angle = a === b ? 0 : ramp(b.time - Math.min(0.52, gap), b.time, t);
-  const roll = mix(a.roll, b.roll, angle),
-    pitch = mix(a.pitch, b.pitch, angle);
-  const forward = mix(a.forward, b.forward, u);
-  const leap = lift * Math.min(0.56, air * 0.095);
-  const fingers = a.tips.map((p, i) => {
-    const q = b.tips[i],
-      n = a.targets[i],
-      next = b.targets[i];
-    const keep = a !== b && n && n === next && n.t <= t;
-    const delta = Math.abs(p[0] - q[0]) + air;
-    const wait = air > 0 ? travel : Math.min(gap * 0.66, 0.23 + delta * 0.046);
-    const release = n ? Math.min(n.liftAt, b.time - wait) : a.time;
-    const start = Math.max(a.time, release);
-    const v =
-      a === b
-        ? 0
-        : ramp(Math.max(start, b.time - Math.max(wait, travel)), b.time, t);
-    const blend = air > 0 ? u : v;
-    const follow = mix(
-      a.targets[i - 1] || a.targets[i + 1] ? 0.055 : 0,
-      b.targets[i - 1] || b.targets[i + 1] ? 0.055 : 0,
-      angle,
-    );
-    const rest = 0.435 + 0.018 * i - follow;
+  const u = a === b ? 0 : ramp(b.start, b.end, t);
+  return {
+    fix: mix(a.fix, b.fix, ramp(Math.max(a.time, b.time - 0.5), b.time, t)),
+    palm: mix(a.palm, b.palm, u),
+    forward: mix(a.forward, b.forward, u),
+    bias: mix(a.bias, b.bias, u),
+    pitch: mix(a.pitch, b.pitch, u),
+    arch: mix(a.arch, b.arch, u),
+    leap: 4 * u * (1 - u) * b.hop,
+    tips: a.tips.map((p, i) => [
+      mix(p[0], b.tips[i][0], u),
+      mix(p[1], b.tips[i][1], u),
+    ]),
+  };
+}
+const taps = [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75].map((x) => ({
+  x,
+  weight: (1 + Math.cos(Math.PI * x)) / 8,
+}));
+/** Average the path around `t`, so one move flows into the next. */
+function flow(plan: HandPlan, t: number, width: number): Path {
+  const sum: Path = {
+    fix: path(plan, t).fix,
+    palm: 0,
+    forward: 0,
+    bias: 0,
+    pitch: 0,
+    arch: 0,
+    leap: 0,
+    tips: Array.from({ length: 5 }, () => [0, 0]),
+  };
+  for (const { x, weight } of taps) {
+    const p = path(plan, t + x * width);
+    sum.palm += p.palm * weight;
+    sum.forward += p.forward * weight;
+    sum.bias += p.bias * weight;
+    sum.pitch += p.pitch * weight;
+    sum.arch += p.arch * weight;
+    sum.leap += p.leap * weight;
+    p.tips.forEach((tip, i) => {
+      sum.tips[i][0] += tip[0] * weight;
+      sum.tips[i][1] += tip[1] * weight;
+    });
+  }
+  return sum;
+}
+/** Put the palm behind the finger that plays. */
+const lean = (
+  plan: HandPlan,
+  t: number,
+  body = flow(plan, t, 0.1),
+  ahead = flow(plan, t + 0.06, 0.12),
+) => body.palm + body.fix + 0.1 * ahead.bias * plan.sign;
+/** Follow a difference freely while it is small, but never beyond `most`. */
+const tether = (x: number, most: number) => most * Math.tanh(x / most);
+/** Leave a value alone inside its range and ease it to a stop outside. */
+function within(x: number, lo: number, hi: number, give = 0.3) {
+  if (x < lo) return lo - tether(lo - x, give);
+  if (x > hi) return hi + tether(x - hi, give);
+  return x;
+}
+/** A smooth push that starts at 0, peaks at `peak` seconds and dies away. */
+function pulse(t: number, peak: number) {
+  if (t <= 0) return 0;
+  const u = t / peak;
+  return u * u * Math.exp(2 - 2 * u);
+}
 
-    const heldAfter =
-      n && t > n.liftAt ? ramp(n.liftAt, n.liftAt + 0.14, t) : 0;
-    const contact = n
-      ? 1 -
-        ramp(start, Math.min(b.time, start + Math.min(0.14, wait * 0.45)), t)
-      : 0;
-    const rising =
-      a === b ? 0 : ramp(b.time - Math.min(0.2, wait * 0.43), b.time, t);
-    const hit = keep
-      ? 1
-      : Math.max(
-          n
-            ? a === b
-              ? t < n.t
-                ? ramp(n.t - 0.3, n.t, t)
-                : 1 - heldAfter
-              : contact
-            : 0,
-          next ? rising : 0,
-        );
-    const relX = mix(p[0], q[0], blend);
-    let y = mix(p[1], q[1], blend);
-    const height = mix(
-      n?.key.black ? 0.39 : 0,
-      next?.key.black ? 0.39 : 0,
-      blend,
+/** The wrist gives under each strike, goes in with it and springs back up. */
+function recoil({ frames }: HandPlan, t: number) {
+  let down = 0;
+  for (let k = frames.length - 1; k >= 0; k--) {
+    const f = frames[k],
+      since = t - f.time;
+    if (since < -0.2) continue;
+    if (since > 1.4) break;
+    // Quick notes share one arm movement rather than shaking the wrist.
+    const near = Math.min(
+      f.time - (frames[k - 1]?.time ?? -9),
+      (frames[k + 1]?.time ?? f.time + 9) - f.time,
     );
-    const arc = 4 * blend * (1 - blend);
-    const fall =
-      Math.max(n ? keyDepth(n, t) : 0, next ? keyDepth(next, t) : 0) * 0.115;
-    let z =
-      radius[i] + height + (1 - hit) * (rest + arc * 0.17 + leap) - fall * hit;
-    if (keep) {
-      y = p[1];
-      z = p[2] - fall;
+    const size = (0.08 + 0.3 * f.force) * clamp(near / 0.34, 0.25, 1);
+    const ready = clamp((since + 0.2) / 0.2);
+    down +=
+      size *
+      (pulse(since, 0.075) -
+        0.34 * pulse(since, 0.27) -
+        0.3 * Math.sin(Math.PI * ready) ** 2);
+  }
+  return down;
+}
+
+// Fingers share tendons: the nearer the finger, the more it is drawn along.
+const bond = [1, 0.5, 0.22, 0.08, 0.03];
+const rests = [0.24, 0.38, 0.42, 0.41, 0.47];
+
+function between(contacts: Contact[], t: number) {
+  let l = 0,
+    r = contacts.length;
+  while (l < r) {
+    const m = (l + r) >> 1;
+    if (contacts[m].on - press <= t) l = m + 1;
+    else r = m;
+  }
+  return { last: contacts[l - 1], next: contacts[l] };
+}
+/** How far this finger is pulling its neighbors: up to prepare, down to play. */
+function pull(contacts: Contact[], t: number) {
+  const { last, next } = between(contacts, t);
+  let up = 0;
+  if (next) up += 0.3 * ramp(next.on - 0.3, next.on - 0.09, t);
+  if (last) {
+    const held = 1 - ramp(last.off, last.off + 0.16, t);
+    up +=
+      0.3 * (1 - ramp(last.on - press, last.on + 0.05, t)) -
+      held * (0.1 + 0.26 * loudness(last.n)) * pulse(t - last.on + 0.02, 0.07) -
+      held * 0.1 * ramp(last.on, last.on + 0.1, t);
+  }
+  return up;
+}
+
+export function pose(plan: HandPlan, t: number) {
+  const { frames, contacts, sign, seat } = plan;
+  if (!frames.length) return;
+  const body = flow(plan, t, 0.1),
+    ahead = flow(plan, t + 0.06, 0.12),
+    behind = flow(plan, t - 0.045, 0.09),
+    arm = flow(plan, t + 0.02, 0.24);
+  const breath = Math.sin(t * 1.55 + sign),
+    sway = Math.sin(t * 1.13 + 2 * sign);
+  const down = recoil(plan, t);
+
+  const x = lean(plan, t, body, ahead);
+
+  const leap = body.leap;
+  const wrist = {
+    x: tether(ahead.palm - body.palm, 0.75) + 0.16 * ahead.bias * sign,
+    y: 0.5 * down + 0.05 * sway - 0.12 * ahead.leap,
+    z:
+      ahead.leap -
+      leap +
+      arm.arch -
+      down +
+      0.04 * breath +
+      0.02 * Math.sin(t * 2.7),
+  };
+  const elbow = tether(arm.palm - body.palm, 0.8);
+  // The elbow stays aimed at a stable point on the player's side of the piano.
+  const forearmOffset =
+    clamp((seat - arm.palm) * 0.24, -2.4, 2.4) + elbow * 0.6;
+  const trail = tether(behind.palm - body.palm, 0.6);
+  const speed = Math.abs(trail);
+
+  const places = contacts.map((list, i) => {
+    const { last, next } = between(list, t);
+    const from = last?.off ?? -Infinity,
+      to = next ? next.on - press : Infinity,
+      free = to - from,
+      playing = !!last && t <= last.off;
+    const leaving = last
+      ? 1 - ramp(from, from + Math.min(0.22, free * 0.8), t)
+      : 0;
+    const arriving = next
+      ? ramp(to - Math.min(0.32, free), to - Math.min(0.018, free * 0.1), t)
+      : 0;
+    // Relaxed: carried by the hand, a little late and curled in transit.
+    // The thumb hangs beside the palm and hardly curls.
+    const curl = i ? 1 : 0.25;
+    let across =
+        x + trail * (i ? 1 : 0.3) + behind.tips[i][0] * (1 - 0.05 * speed),
+      y =
+        behind.tips[i][1] -
+        curl * (0.25 + 0.34 * speed + 0.2 * leap) +
+        0.5 * wrist.y +
+        0.03 * Math.sin(t * (0.9 + 0.13 * i) + i * 1.7);
+    // Reach out of the last key and into the next one.
+    // Never past its reach, or it would wait there and then race to catch up.
+    const near = (at: number) =>
+      x +
+      sign * within((at - x) * sign, limits[i][0] - 0.1, limits[i][1] + 0.1);
+    if (last) {
+      across = mix(across, near(last.x), leaving);
+      y = mix(y, last.y, leaving);
     }
-    // Clear a black key before sweeping laterally past it.
-    const crossingBlack = n?.key.black || next?.key.black;
-    if (crossingBlack && !keep) {
-      z += 0.16 * arc * (1 - hit);
+    if (next) {
+      across = mix(across, near(next.x), arriving);
+      y = mix(y, next.y, arriving);
+      // A thumb passes under close to the palm.
+      if (i === 0) y -= arriving * (1 - arriving) * Math.min(1, free);
     }
-    // Relax free fingers toward the palm, and clear raised keys in transit.
-    const free = 1 - hit;
-    const tx = x + relX;
-    y -= free * (0.18 + 0.06 * follow);
-    if (y > 1.82 && Math.abs(tx - Math.round(tx)) > 0.0005) {
-      const clearance =
-        ramp(0.0, 0.24, Math.abs(tx - Math.round(tx))) * ramp(1.82, 2.18, y);
-      z = Math.max(z, radius[i] + 0.39 * clearance);
-    }
-    return { tip: [tx, y, z], hit, radius: radius[i], flex: free * 0.215 };
+    return {
+      last,
+      next,
+      from,
+      to,
+      free,
+      playing,
+      leaving,
+      y: playing ? last.y : y,
+      x: playing
+        ? last.x * sign
+        : near(across) * sign +
+          // A key let go at full stretch is left gradually, not in one step.
+          (last
+            ? (last.x - near(last.x)) *
+              sign *
+              (1 - ramp(from, from + Math.min(0.12, free * 0.6), t))
+            : 0),
+      firm: playing ? 1 : Math.max(leaving, arriving) ** 4,
+    };
   });
-  // Never move a fingertip off its key to separate two passing fingers.
+  spread(places);
+
+  const fingers = places.map((place, i) => {
+    const { last, next, from, to, free, playing, leaving, y } = place;
+    const tx = place.x * sign;
+    if (playing) {
+      const z = radius[i] + (last!.n.key.black ? 0.39 : 0);
+      return {
+        tip: [tx, y, z - 0.115 * keyDepth(last!.n, t)],
+        hit: 1,
+        radius: radius[i],
+      };
+    }
+    let drawn = 0;
+    contacts.forEach((list, j) => {
+      const apart = Math.abs(i - j);
+      if (apart && list.length)
+        drawn +=
+          bond[apart] * (i && j ? 1 : 0.4) * pull(list, t - 0.018 * apart);
+    });
+    let height =
+      Math.max(0.1, rests[i] + drawn - 0.3 * down) +
+      0.02 * Math.sin(t * (1.2 + 0.17 * i) + 2.3 * i + sign);
+    if (last) height *= ramp(from, from + Math.min(0.15, free * 0.5), t);
+    height += leap * 1.05;
+    let hit = last ? 1 - ramp(from, from + 0.12, t) : 0;
+    if (next) {
+      // Lift from the knuckle, then speed up all the way into the key.
+      const loud = loudness(next.n),
+        fall = Math.min(mix(0.1, 0.06, loud), free * 0.5),
+        lift =
+          (0.42 + 0.44 * loud) * (i ? 1 : 0.7) * clamp(free / 0.17, 0.3, 1),
+        wait = Math.min(0.2, (free - fall) * 0.9),
+        drop = clamp((t - to + fall) / fall);
+      height = mix(height, lift, ramp(to - fall - wait, to - fall, t));
+      height *= 1 - drop ** 2.2;
+      hit = Math.max(hit, drop ** 8);
+    }
+    const depth = last ? keyDepth(last.n, t) * leaving : 0;
+    const z = radius[i] + 0.39 * ramp(1.82, 2.18, y) + height - 0.115 * depth;
+    return { tip: [tx, y, z], hit, radius: radius[i] };
+  });
   separate(fingers);
-  return { x, sign, forearmOffset, fingers, roll, pitch, forward, leap };
+  return {
+    x,
+    sign,
+    forearmOffset,
+    fingers,
+    roll: 0.085 * ahead.bias + 0.012 * sway,
+    pitch: body.pitch,
+    forward: body.forward,
+    leap,
+    wrist,
+  };
+}
+
+/** Keep neighboring fingers side by side. One holding a key never gives way. */
+function spread(places: { x: number; firm: number }[]) {
+  for (let pass = 0; pass < 3; pass++)
+    for (let apart = 1; apart < 4; apart++)
+      for (let i = 1; i + apart < 5; i++) {
+        const a = places[i],
+          b = places[i + apart];
+        const tight = 0.7 * apart - (b.x - a.x),
+          soft = 0.28;
+        if (tight <= -soft) continue;
+        const push = tight >= soft ? tight : (tight + soft) ** 2 / (4 * soft);
+        const left = 1 - a.firm,
+          right = 1 - b.firm,
+          share = push / Math.max(left + right, 0.3);
+        a.x -= share * left;
+        b.x += share * right;
+      }
 }
 
 type Pad = { tip: number[]; hit: number; radius: number };
+/**
+ * Lift a free finger over one it passes. The push grows from nothing as they
+ * approach, so neither jumps. Never move a pad that is holding a key.
+ */
 function separate(pads: Pad[]) {
   for (const [i, a] of pads.entries())
     for (let j = 0; j < i; j++) {
       const b = pads[j];
-      const dx = b.tip[0] - a.tip[0],
-        dy = b.tip[1] - a.tip[1],
-        dz = b.tip[2] - a.tip[2];
       const limit = a.radius + b.radius + 0.035;
-      if (dx * dx + dy * dy + dz * dz >= limit * limit) continue;
-      const free = a.hit < b.hit ? a : b,
-        other = free === a ? b : a;
-      if (free.hit >= 0.99999) continue;
-      free.tip[2] = Math.max(
-        free.tip[2],
-        other.tip[2] + Math.sqrt(limit * limit - dx * dx - dy * dy),
-      );
+      const gap = Math.hypot(b.tip[0] - a.tip[0], b.tip[1] - a.tip[1]) / limit;
+      if (gap >= 1.5) continue;
+      const need = limit * (1 - ramp(0.2, 1.35, gap)),
+        near = 1 - ramp(1, 1.5, gap);
+      // Fingers go over the thumb. Otherwise the one off its key gives way.
+      const share = j === 0 ? 1 - a.hit : ramp(-0.5, 0.5, b.hit - a.hit);
+      const over = share * (1 - a.hit),
+        other = (1 - share) * (1 - b.hit);
+      const up = near * Math.max(0, b.tip[2] + need - a.tip[2]),
+        across = near * Math.max(0, a.tip[2] + need - b.tip[2]);
+      a.tip[2] += up * over;
+      b.tip[2] += across * other;
     }
 }
 export function pairedPose(plans: HandPlan[], t: number) {

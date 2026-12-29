@@ -289,6 +289,18 @@ export class Studio {
       ? this.practice.gate?.start
       : undefined;
   }
+  /**
+   * Where playback is right now, for drawing. `position` moves with the 20 ms
+   * tick, which is coarser than a screen frame and makes motion stutter.
+   */
+  get livePosition() {
+    if (!this.transport.playing || this.countIn) return this.position;
+    const now = this.transport.at(this.audio.now()),
+      gate = this.waitGate;
+    return gate === undefined || this.position > gate
+      ? now
+      : Math.min(now, gate);
+  }
   /** Score afresh from the current position, with no keys held. */
   private restartScoring() {
     this.scoringEpoch = this.audio.now();

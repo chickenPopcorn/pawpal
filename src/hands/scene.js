@@ -35,6 +35,15 @@ void main(){
   N=mat3(modelMatrix)*normal;
   gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }`;
+// Reflections come from a few large studio lights with soft edges.
+const studio = `
+float softbox(vec3 R,vec3 toward,vec3 side,vec2 size,float edge){
+  float facing=dot(R,toward);
+  if(facing<=.02) return 0.;
+  vec3 p=R/facing-toward;
+  vec2 q=abs(vec2(dot(p,side),dot(p,cross(toward,side))))-size;
+  return (1.-smoothstep(-edge,edge,q.x))*(1.-smoothstep(-edge,edge,q.y));
+}`;
 const keyFragment = `
 varying vec3 world;
 varying vec3 N;
@@ -43,6 +52,7 @@ uniform float light;
 uniform vec3 tint;
 uniform sampler2D shadows;
 uniform vec2 size;
+${studio}
 void main(){
   vec3 n=normalize(N);
   vec3 V=vec3(0.,-.209,.978);
@@ -51,26 +61,57 @@ void main(){
   float front=1.-smoothstep(.01,.075,abs(n.y+1.));
   float y=world.y;
   float x=world.x;
-  vec3 pearl=mix(vec3(.94,.946,.987),vec3(.60,.65,.765),smoothstep(.0,5.75,y)*.80);
-  pearl*=.65+.35*max(0.,n.z);
-  pearl*=1.-.22*pow(smoothstep(4.,5.7,y),2.);
-  pearl*=1.-.25*front;
-  vec3 ebony=mix(vec3(.078,.090,.127),vec3(.018,.023,.045),smoothstep(2.,5.72,y));
-  ebony+=vec3(.048,.055,.078)*(.42+.58*sin(3.*y+.3*x));
-  ebony*=1.-.69*edge;
-  ebony+=vec3(.12,.14,.185)*pow(abs(n.x),8.)*.7;
+  float lamp=.5+.5*dot(n,normalize(vec3(-.38,.30,.87)));
+  // The fallboard shades the far end of the keys.
+  float shaded=smoothstep(2.6,5.5,y);
+  vec3 ivory=mix(vec3(.955,.948,.945),vec3(.60,.63,.72),shaded*.86);
+  ivory*=.42+.60*lamp*lamp;
+  ivory*=1.-.42*pow(smoothstep(4.3,5.35,y),2.);
+  ivory*=1.-.34*front;
+  vec3 ebony=mix(vec3(.066,.072,.096),vec3(.017,.020,.036),smoothstep(2.1,5.6,y));
+  ebony*=.55+.55*lamp;
+  // A tall window reflected in the lacquer, broken by the rounded edges.
+  float window=softbox(R,normalize(vec3(-.30,.22,.93)),normalize(vec3(.95,0.,.31)),vec2(.13,.55),.16);
+  ebony+=vec3(.30,.34,.43)*window*(1.-.75*shaded);
+  ebony+=vec3(.20,.24,.33)*pow(edge,1.5)*smoothstep(-.2,.9,-n.x)*.7;
+  ebony+=vec3(.10,.12,.18)*pow(edge,2.)*smoothstep(0.,.9,n.x)*.6;
   float bevel=smoothstep(.03,.23,edge)*(1.-smoothstep(.26,.93,edge));
-  vec3 col=mix(pearl,ebony,black);
-  col+=vec3(.42,.46,.54)*bevel*(.8+.2*n.x);
-  col+=vec3(.18,.21,.24)*pow(max(0.,dot(R,normalize(vec3(-.23,-.85,.48)))),18.);
+  vec3 col=mix(ivory,ebony,black);
+  col+=vec3(.30,.31,.34)*bevel*(.55-.45*n.x+.30*n.y)*(1.-.45*shaded);
   vec2 shade=texture2D(shadows,gl_FragCoord.xy/size).rg;
-  col*=1.-.47*shade.r*(1.-black)-.37*shade.g;
-  float shine=exp(-pow(abs(y-2.13)*26.,2.))*.49+exp(-pow(abs(y-2.20)*18.,2.))*.10;
-  col+=vec3(.75,.83,1.)*shine*black;
-  col+=vec3(.72,.75,.85)*smoothstep(.92,1.,-n.y)*black*.15;
-  col=mix(col,tint*(.68+.35*max(n.z,0.))+vec3(.08),light*.80);
+  // Shadows on ivory pick up a little warmth from the light passing through.
+  col*=1.-vec3(.50,.47,.42)*shade.r*(1.-black);
+  col*=1.-vec3(.56,.52,.46)*min(1.,shade.g);
+  float shine=exp(-pow(abs(y-2.13)*26.,2.))*.42+exp(-pow(abs(y-2.24)*9.,2.))*.12;
+  col+=vec3(.75,.83,1.)*shine*black*(1.-.6*min(1.,shade.g));
+  col=mix(col,(tint*(.68+.35*max(n.z,0.))+vec3(.08))*(1.-.30*min(1.,shade.g)),light*.80);
   col+=tint*vec3(.81)*light*pow(clamp(y/5.55,0.,1.),9.);
   col=col/(1.+max(vec3(0.),col-.89)*.74);
+  gl_FragColor=vec4(col,1.);
+}`;
+// The lacquered rail in front of the keys and the felt strip behind them.
+const caseFragment = `
+varying vec3 world;
+varying vec3 N;
+uniform sampler2D shadows;
+uniform vec2 size;
+uniform float width;
+void main(){
+  vec2 shade=texture2D(shadows,gl_FragCoord.xy/size).rg;
+  if(world.y>3.){
+    vec3 felt=mix(vec3(.46,.075,.095),vec3(.20,.022,.04),smoothstep(5.2,5.36,world.y));
+    gl_FragColor=vec4(felt,1.);
+    return;
+  }
+  float d=-world.y;
+  float across=world.x/width-.42;
+  vec3 col=mix(vec3(.046,.055,.085),vec3(.016,.020,.036),smoothstep(0.,2.6,d));
+  // Ivory mirrored in the polish, fading with distance.
+  col+=vec3(.26,.27,.31)*exp(-d*3.4)*smoothstep(.05,.16,d);
+  col+=vec3(.36,.44,.60)*exp(-pow((d-.93)*17.,2.))*(.30+.55*exp(-across*across*7.));
+  col+=vec3(.05,.065,.10)*smoothstep(.93,1.02,d)*exp(-(d-.93)*1.3)*(.4+exp(-across*across*5.));
+  col*=1.-.55*min(1.,shade.g);
+  col*=smoothstep(-.02,.09,d);
   gl_FragColor=vec4(col,1.);
 }`;
 const handFragment = `
@@ -81,9 +122,7 @@ uniform vec2 size;
 uniform vec3 tint;
 uniform vec3 tips[5];
 uniform float strikes[5];
-float band(float u,float center,float w){
-  return 1.-smoothstep(.0,w,abs(u-center));
-}
+${studio}
 void main(){
   vec3 n=normalize(N);
   vec3 V=vec3(0.,-.209,.978);
@@ -91,31 +130,41 @@ void main(){
   float rim=1.-nv;
   vec3 R=reflect(-V,n);
   vec2 uv=gl_FragCoord.xy/size;
+  // Thick glass bends what is behind it most near its edges.
   vec2 d=vec2(n.x,n.y*.98+n.z*.21);
-  vec2 offset=d*vec2(.006,.023)*(.56+rim*.9);
+  vec2 offset=d*vec2(.006,.022)*(.35+rim*1.2);
   vec2 q=clamp(uv-offset,vec2(.001),vec2(.999));
-  vec3 through=vec3(texture2D(piano,q-offset*.075).r,texture2D(piano,q).g,texture2D(piano,q+offset*.075).b);
-  vec3 env=mix(vec3(.055,.089,.162),vec3(.37,.51,.73),.5+R.y*.5);
-  env=mix(env,tint,.17);
-  vec3 col=mix(through,env,.32+rim*.30);
-  col*=.68+.21*nv;
-  col+=vec3(.012,.021,.049);
-  float b=R.x+.26*R.y;
-  float l=R.y+.20*R.x;
-  vec3 white=vec3(.93,.965,1.);
-  vec3 cool=vec3(.46,.74,1.);
-  col+=mix(tint,white,.58)*band(b,-.78,.061)*.71;
-  col+=white*band(b,-.674,.021)*.45;
-  col+=mix(tint,cool,.42)*band(b,.87,.125)*.76;
-  col+=mix(tint,white,.5)*band(l,.79,.064)*.45;
-  col+=white*band(l,.67,.022)*.30;
-  col+=white*pow(max(dot(R,normalize(vec3(.19,.87,.51))),0.),19.)*.48;
-  col+=cool*pow(max(dot(R,normalize(vec3(.48,-.42,.79))),0.),30.)*.38;
-  col+=tint*band(R.z,-.61,.073)*.22;
-  col+=mix(tint,cool,.34)*band(R.x-.34*R.y,.55,.34)*.18;
-  col+=tint*band(R.x-.34*R.y,.55,.018)*.50;
-  col+=white*pow(max(dot(R,normalize(vec3(-.68,.20,.67))),0.),33.)*.32;
-  col+=mix(white,tint,.28)*(pow(rim,3.)*.87+.11*rim);
+  vec3 through=vec3(texture2D(piano,q-offset*.03).r,texture2D(piano,q).g,texture2D(piano,q+offset*.03).b);
+  vec3 white=vec3(.95,.975,1.);
+  vec3 cool=vec3(.50,.74,1.);
+  // Clear in the middle, denser where the eye looks along the wall.
+  float bright=dot(through,vec3(.333));
+  float over=smoothstep(.70,.05,bright);
+  vec3 body=mix(vec3(.62,.74,.98),tint,.42);
+  float dense=smoothstep(.12,.80,rim);
+  vec3 col=through*mix(vec3(.80,.82,.86),body*.58,dense);
+  // A faint milkiness keeps the hand readable over the dark case.
+  col+=body*(.05+.07*over)*(.30+.70*n.z);
+  col+=mix(body,white,.35)*.15*over*smoothstep(-.4,1.1,n.y-.75*n.x+.3*n.z);
+  // The wall of the glass: a dark line where light is bent away, a bright
+  // inner edge, then the brilliant outline.
+  float lit=.42+.58*smoothstep(-.75,.80,-n.x+.45*n.y);
+  float inner=smoothstep(.34,.52,rim)*(1.-smoothstep(.52,.72,rim));
+  float dark=smoothstep(.55,.72,rim)*(1.-smoothstep(.72,.90,rim));
+  float outer=smoothstep(.66,.96,rim);
+  col*=1.-.30*dark;
+  col+=mix(tint,white,.45)*inner*(.10+.30*lit);
+  col+=mix(tint,white,.62)*outer*(.36+.54*lit);
+  col+=mix(tint,cool,.5)*smoothstep(.40,.95,rim)*.26*smoothstep(0.,.9,n.x);
+  // One tall lamp, an overhead panel and a cool strip on the far side.
+  float lamp=softbox(R,normalize(vec3(-.62,.34,.70)),normalize(vec3(.75,0.,.66)),vec2(.11,.60),.17);
+  float glint=softbox(R,normalize(vec3(-.66,.42,.62)),normalize(vec3(.75,0.,.66)),vec2(.035,.34),.045);
+  float panel=softbox(R,normalize(vec3(.10,.66,.74)),vec3(1.,0.,0.),vec2(.42,.13),.24);
+  float strip=softbox(R,normalize(vec3(.88,.05,.46)),normalize(vec3(.46,0.,-.88)),vec2(.13,.90),.20);
+  col+=mix(tint,white,.75)*lamp*.38;
+  col+=white*glint*.62;
+  col+=mix(tint,white,.6)*panel*.24;
+  col+=mix(tint,cool,.55)*strip*.42;
   for(int i=0;i<5;i++){
     vec3 p=world-tips[i];
     float ds=dot(p,p);
@@ -217,6 +266,24 @@ function buildKeyboard(gl, canvas, song) {
     instruments.push({ k, key, mat, z: key.position.z });
     bg.add(key);
   }
+  const casing = new T.ShaderMaterial({
+    vertexShader: keyVertex,
+    fragmentShader: caseFragment,
+    uniforms: {
+      shadows: { value: shadowTex },
+      size: { value: size },
+      width: { value: W },
+    },
+  });
+  const boards = [
+    [12, -6, -0.6],
+    [0.17, 5.3, 0.5],
+  ].map(([deep, y, z]) => {
+    const board = new T.Mesh(new T.PlaneGeometry(W + 2, deep), casing);
+    board.position.set(W / 2, y, z);
+    bg.add(board);
+    return board;
+  });
   const hands = [];
   function createHand(s) {
     const surf = surface();
@@ -280,6 +347,38 @@ function buildKeyboard(gl, canvas, song) {
     S.setTransform(1, 0, 0, (shadow.height * W) / (H * shadow.width), 0, 0);
     return true;
   }
+  /**
+   * The higher a part is, the further its shadow falls and the softer it gets.
+   * A finger meets its own shadow only when it touches the key.
+   */
+  function castShadow({ digits, wrist, palm }, x, ratio) {
+    const away = shadow.width * 2;
+    S.save();
+    S.globalCompositeOperation = "lighter";
+    S.lineCap = "round";
+    S.strokeStyle = "#000";
+    // Only the blurred copy lands on the canvas.
+    S.shadowOffsetX = away;
+    const stroke = (a, b, thick, strength) => {
+      const height = Math.max(0, (a.z + b.z) / 2 - 0.3);
+      const at = (p) => [
+        screenX(x + p.x + 0.06 + 0.24 * Math.max(0, p.z - 0.3)) * ratio - away,
+        projection.shadowY(p.y - 0.05 - 0.2 * Math.max(0, p.z - 0.3)) * ratio,
+      ];
+      S.shadowBlur = (0.12 + 0.34 * height) * ratio;
+      S.shadowColor = `rgb(0 ${Math.round(255 * strength)} 0)`;
+      S.lineWidth = thick * ratio;
+      S.beginPath();
+      S.moveTo(...at(a));
+      S.lineTo(...at(b));
+      S.stroke();
+    };
+    for (const joints of digits)
+      for (let i = 0; i < 3; i++)
+        stroke(joints[i], joints[i + 1], 0.5, [0.34, 0.44, 0.62][i]);
+    stroke(wrist, palm(0.2, -0.5, -0.3), 2.4, 0.6);
+    S.restore();
+  }
   let previous;
   function draw({ geometry, lights }, t, source, listen, down) {
     const resized = resize(geometry);
@@ -331,38 +430,15 @@ function buildKeyboard(gl, canvas, song) {
           try {
             const frame = rig(hand);
             const { mesh, mat, resurface } = (hands[side] ??= createHand(side));
-            resurface(frame);
+            // The highest part of a hand is 2.6 key widths above the keys.
+            resurface(frame, (projection.bottom - 2.6 * sin) / cos);
             mesh.position.x = hand.x;
             mesh.visible = true;
             hand.fingers.forEach(({ tip, hit }, i) => {
               mat.uniforms.tips.value[i].set(...tip);
               mat.uniforms.strikes.value[i] = hit;
             });
-            S.shadowColor = "#00ca00";
-            S.shadowBlur = 14;
-            S.lineCap = "round";
-            S.strokeStyle = "#00aa00";
-            frame.digits.forEach((points) => {
-              S.lineWidth = 0.63 * ratio;
-              S.beginPath();
-              for (const p of points)
-                S.lineTo(
-                  (screenX(mesh.position.x + p.x) + 0.1) * ratio,
-                  (projection.shadowY(p.y) + 0.11) * ratio,
-                );
-              S.stroke();
-            });
-            S.lineWidth = 2.9 * ratio;
-            S.beginPath();
-            S.moveTo(
-              screenX(mesh.position.x + 0.2 * frame.sign) * ratio,
-              projection.shadowY(-1.02) * ratio,
-            );
-            S.lineTo(
-              screenX(mesh.position.x + frame.wrist.x) * ratio,
-              H * ratio,
-            );
-            S.stroke();
+            castShadow(frame, mesh.position.x, ratio);
           } catch {
             if (hands[side]) hands[side].mesh.visible = false;
             issue = true;
@@ -390,6 +466,8 @@ function buildKeyboard(gl, canvas, song) {
   function dispose() {
     for (const item of [...instruments, ...hands]) item?.mat.dispose();
     for (const geo of boxes.values()) geo.dispose();
+    for (const board of boards) board.geometry.dispose();
+    casing.dispose();
     for (const hand of hands) hand?.geometry.dispose();
     quad.material.dispose();
     quad.geometry.dispose();
