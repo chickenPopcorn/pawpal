@@ -1,6 +1,7 @@
 import { keyLayout, range } from "../render";
 import { suggestedFinger, type Song, type Note } from "../song";
 import { chords } from "../engine";
+import { knuckleY, knuckleZ, lengths, roots } from "./anatomy";
 
 // Keep the original compact movie layout independent of hand availability.
 export function hasCombined(song: Song) {
@@ -18,7 +19,16 @@ export function ramp(a: number, b: number, t: number) {
 }
 const neutral = [-2.28, -1.05, 0, 1.02, 2.01];
 const radius = [0.364, 0.33, 0.34, 0.312, 0.285];
-const depth = [0.92, 1.55, 1.8, 1.58, 1.3];
+const depth = [0.56, 1.55, 1.8, 1.58, 1.3];
+// How far a key may lie from the middle of the palm. A hand stays within the
+// first range by moving, and opens up to the second only for a wide chord.
+const relaxed = [
+  [-3.1, -0.25],
+  [-1.9, 0.25],
+  [-1.1, 1.1],
+  [-0.25, 1.9],
+  [0.33, 2.9],
+];
 const limits = [
   [-4.4, -0.25],
   [-2.6, 0.25],
@@ -26,6 +36,21 @@ const limits = [
   [-0.25, 2.7],
   [0.33, 4.2],
 ];
+// How far each digit comes over the keys from its root while still a little bent.
+const span = lengths.map((bones, i) =>
+  Math.sqrt(
+    (0.94 * bones.reduce((a, b) => a + b)) ** 2 -
+      (knuckleZ + roots[i][2] - radius[i]) ** 2,
+  ),
+);
+/** How far the palm goes in over the keys for finger `i` to reach a place. */
+function inward(i: number, x: number, y: number) {
+  const side = Math.min(Math.abs(x - roots[i][0]), 0.6 * span[i]);
+  return Math.max(
+    0,
+    y - knuckleY - roots[i][1] - Math.sqrt(span[i] ** 2 - side ** 2),
+  );
+}
 export type Key = { cx: number; black: boolean; pitch: number; w: number };
 export type Strike = {
   key: Key;
@@ -81,6 +106,14 @@ export function keyDepth(n: Strike, t: number) {
 
 // Compute the intersection of allowable palm positions in thumb-to-pinky coordinates.
 function bounds(targets: Group["targets"], sign: number) {
+  // Open the hand no further than these keys ask for.
+  for (const open of [0, 0.25, 0.5, 0.75, 1]) {
+    const span = opened(targets, sign, open);
+    if (span) return span;
+  }
+  return null;
+}
+function opened(targets: Group["targets"], sign: number, open: number) {
   let lo = -Infinity,
     hi = Infinity,
     prev = -Infinity;
@@ -89,8 +122,8 @@ function bounds(targets: Group["targets"], sign: number) {
       const x = n.key.cx * sign;
       if (x <= prev) return null;
       prev = x;
-      lo = Math.max(lo, x - limits[i][1]);
-      hi = Math.min(hi, x - limits[i][0]);
+      lo = Math.max(lo, x - mix(relaxed[i][1], limits[i][1], open));
+      hi = Math.min(hi, x - mix(relaxed[i][0], limits[i][0], open));
     }
   return lo <= hi ? { lo, hi } : null;
 }
@@ -126,11 +159,6 @@ function planHand(
       active.length;
     const roll =
       active.reduce((a, n) => a + (n.index - 2) * 0.069, 0) / active.length;
-    const forward = Math.max(
-      ...active.map((n) =>
-        n.key.black ? [1, 0.47, 0.36, 0.54, 0.78][n.index] : 0,
-      ),
-    );
     frames.push({
       time,
       targets,
@@ -138,7 +166,7 @@ function planHand(
       center,
       roll,
       pitch: 0.033 * active.length,
-      forward,
+      forward: 0,
       tips: [],
       palm: center,
       bias: mean(attacks.map((n) => n.index - 2)),
@@ -177,7 +205,7 @@ function planHand(
     }
     i = j;
   }
-  drift(frames);
+  drift(frames, sign);
   const upcoming = Array.from({ length: 5 }, (_, i) =>
     input.filter((n) => n.index === i),
   );
@@ -194,8 +222,8 @@ function planHand(
           r = i + 1;
         while (l >= 0 && !f.targets[l]) l--;
         while (r < 5 && !f.targets[r]) r++;
-        const lower = l < 0 ? limits[i][0] : x[l] + 0.78 * (i - l);
-        const upper = r >= 5 ? limits[i][1] : x[r] - 0.78 * (r - i);
+        const lower = l < 0 ? relaxed[i][0] : x[l] + 0.95 * (i - l);
+        const upper = r >= 5 ? relaxed[i][1] : x[r] - 0.95 * (r - i);
         const pad =
           l < 0
             ? Math.min(upper, neutral[i] * 0.9)
@@ -204,14 +232,14 @@ function planHand(
               : mix(x[l], x[r], (i - l) / (r - l));
         x[i] = clamp(
           lower <= upper ? clamp(neutral[i] * 0.9, lower, upper) : pad,
-          limits[i][0],
-          limits[i][1],
+          relaxed[i][0],
+          relaxed[i][1],
         );
         // Shape the hand for the key this finger plays next.
         while (upcoming[i][turn[i]]?.t <= f.time) turn[i]++;
         const next: Strike | undefined = upcoming[i][turn[i]];
         const reach = next ? next.key.cx * sign - f.center : NaN;
-        if (next && reach > limits[i][0] && reach < limits[i][1]) {
+        if (next && reach > relaxed[i][0] && reach < relaxed[i][1]) {
           const ready = 0.4 * (1 - ramp(0.25, 0.75, next.t - f.time));
           x[i] = mix(
             x[i],
@@ -220,18 +248,22 @@ function planHand(
           );
         }
       }
-    f.tips = f.targets.map((n, i) => {
-      const spread = Math.abs(x[i] - neutral[i]);
-      const y = n?.key.black
+    // Fingers first. With the hand further in, a thumb plays further in too.
+    const places = Array<number>(5).fill(0);
+    for (const i of [1, 2, 3, 4, 0]) {
+      const n = f.targets[i];
+      places[i] = n?.key.black
         ? 2.24 + (i === 2 ? 0.23 : i === 0 ? 0 : 0.11)
-        : Math.max(0.52, depth[i] - 0.17 * spread);
-      return [
-        x[i] * sign,
-        // An idle thumb comes forward with the palm, or it would fold up.
-        y + (n ? 0 : 0.06 + f.forward * (i ? 0.28 : 0.7)),
-        radius[i] + (n?.key.black ? 0.39 : 0) + (n ? 0 : 0.46),
-      ];
-    });
+        : Math.max(0.52, depth[i] - 0.17 * Math.abs(x[i] - neutral[i])) +
+          (i ? 0 : Math.min(0.9, f.forward * 0.8));
+      if (n) f.forward = Math.max(f.forward, inward(i, x[i], places[i]));
+    }
+    f.tips = f.targets.map((n, i) => [
+      x[i] * sign,
+      // Idle fingers come forward with the palm, or they would fold up.
+      places[i] + (n ? 0 : 0.06 + f.forward * (i ? 0.5 : 0.2)),
+      radius[i] + (n?.key.black ? 0.39 : 0) + (n ? 0 : 0.46),
+    ]);
     f.center *= sign;
     f.palm *= sign;
   }
@@ -270,7 +302,7 @@ function planHand(
  * In a fast run the hand has no time to stop at each position. Let it drift
  * along the straightest line that still reaches every key.
  */
-function drift(frames: Group[]) {
+function drift(frames: Group[], sign: number) {
   const pace = (a?: Group, b?: Group) => {
     if (!a || !b) return 0;
     const gap = b.time - a.time;
@@ -292,10 +324,12 @@ function drift(frames: Group[]) {
       ),
     );
   if (!hurry.some((x) => x > 0)) return;
-  // The finger before is only just letting go, so stay near its key too.
-  const reach = frames.map((f, k) => {
-    const last = frames[k - 1];
-    if (!last || released(last) < f.time - 0.03) return f;
+  // Opening the hand halfway saves some of the way. The finger before is only
+  // just letting go, so stay near its key too.
+  const wide = frames.map((f) => opened(f.targets, sign, 0.5) ?? f);
+  const reach = wide.map((f, k) => {
+    const last = wide[k - 1];
+    if (!last || released(frames[k - 1]) < frames[k].time - 0.03) return f;
     const lo = Math.max(f.lo, last.lo - 0.3),
       hi = Math.min(f.hi, last.hi + 0.3);
     return lo <= hi ? { lo, hi } : f;
@@ -324,6 +358,7 @@ function drift(frames: Group[]) {
   frames.forEach((f, k) => {
     if (!hurry[k]) return;
     f.hurry = hurry[k];
+    ({ lo: f.lo, hi: f.hi } = wide[k]);
     f.palm = line[k];
     f.center = mix(f.center, line[k], hurry[k]);
   });
@@ -402,13 +437,14 @@ function touch(frames: Group[], sign: number) {
         while (after < frames.length && !frames[after].targets[i]) after++;
         const g = frames[later],
           next: Group | undefined = frames[after];
-        // Let go as the hand gathers speed, or when the reach gives out.
+        // Let go once the palm has moved on by a third of a key, or when the
+        // reach gives out.
         const away = Math.abs(g.palm - frames[later - 1].palm),
           side = (n.key.cx - g.palm) * sign,
           drifting =
             g.hurry > 0.5 && side > limits[i][0] && side < limits[i][1];
         if (away > 1.2 && !drifting)
-          off = Math.min(off, mix(g.start, g.end, Math.cbrt(0.05 / away)));
+          off = Math.min(off, mix(g.start, g.end, Math.cbrt(0.3 / away)));
         else if (n.liftAt > g.time) off = Math.min(off, g.time);
         if (next) {
           const key = next.targets[i]!.key,
@@ -720,9 +756,24 @@ export function pose(plan: HandPlan, t: number) {
         0.03 * Math.sin(t * (0.9 + 0.13 * i) + i * 1.7);
     // Reach out of the last key and into the next one.
     // Never past its reach, or it would wait there and then race to catch up.
+    // It opens wide only at the key itself. On the way the palm brings it.
+    const firm = playing ? 1 : Math.max(leaving, arriving) ** 4;
+    /** 1 on a key, rising over `time` seconds before it and falling after. */
+    const grip = (time: number) =>
+      playing
+        ? 1
+        : Math.max(
+            last ? 1 - ramp(from, from + time, t) : 0,
+            next ? ramp(to - time, to, t) : 0,
+          );
     const near = (at: number) =>
       x +
-      sign * within((at - x) * sign, limits[i][0] - 0.1, limits[i][1] + 0.1);
+      sign *
+        within(
+          (at - x) * sign,
+          mix(relaxed[i][0], limits[i][0], firm) - 0.1,
+          mix(relaxed[i][1], limits[i][1], firm) + 0.1,
+        );
     if (last) {
       across = mix(across, near(last.x), leaving);
       y = mix(y, last.y, leaving);
@@ -751,9 +802,18 @@ export function pose(plan: HandPlan, t: number) {
               sign *
               (1 - ramp(from, from + Math.min(0.12, free * 0.6), t))
             : 0),
-      firm: playing ? 1 : Math.max(leaving, arriving) ** 4,
+      firm,
+      open: grip(0.08),
+      grip: grip(0.12),
+      near: grip(0.3),
     };
   });
+  // The palm follows the fingers on their keys. One that is only getting ready
+  // must not drag it away from them. Between two chords, when no finger is on a
+  // key, it stays with those that are near.
+  const holds = places.map(({ grip, near }, i) =>
+    mix(near, grip, Math.max(...places.map((p, j) => (j === i ? 0 : p.grip)))),
+  );
   spread(places);
 
   const fingers = places.map((place, i) => {
@@ -764,6 +824,8 @@ export function pose(plan: HandPlan, t: number) {
       return {
         tip: [tx, y, z - 0.115 * keyDepth(last!.n, t)],
         hit: 1,
+        hold: 1,
+        open: 1,
         radius: radius[i],
       };
     }
@@ -794,7 +856,13 @@ export function pose(plan: HandPlan, t: number) {
     }
     const depth = last ? keyDepth(last.n, t) * leaving : 0;
     const z = radius[i] + 0.39 * ramp(1.82, 2.18, y) + height - 0.115 * depth;
-    return { tip: [tx, y, z], hit, radius: radius[i] };
+    return {
+      tip: [tx, y, z],
+      hit,
+      hold: holds[i],
+      open: place.open,
+      radius: radius[i],
+    };
   });
   separate(fingers);
   return {
@@ -811,7 +879,7 @@ export function pose(plan: HandPlan, t: number) {
 }
 
 /** Keep neighboring fingers side by side. One holding a key never gives way. */
-function spread(places: { x: number; firm: number }[]) {
+function spread(places: { x: number; firm: number; near: number }[]) {
   for (let pass = 0; pass < 3; pass++)
     for (let apart = 1; apart < 4; apart++)
       for (let i = 1; i + apart < 5; i++) {
@@ -827,6 +895,10 @@ function spread(places: { x: number; firm: number }[]) {
         a.x -= share * left;
         b.x += share * right;
       }
+  // An idle thumb makes room for the index finger. A thumb on its way to or
+  // from a key may pass under.
+  const [thumb, index] = places;
+  thumb.x -= (1 - thumb.near) * Math.max(0, thumb.x - index.x + 0.85);
 }
 
 type Pad = { tip: number[]; hit: number; radius: number };
