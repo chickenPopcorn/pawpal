@@ -24,6 +24,7 @@ export const PlaybackSpeed = memo(function PlaybackSpeed({
       <span>Speed</span>
       <button
         type="button"
+        data-playback-control="slower"
         aria-disabled={!canSlow}
         aria-label={`Decrease speed by ${step}%`}
         title={`Slower (−${step}%)`}
@@ -32,6 +33,7 @@ export const PlaybackSpeed = memo(function PlaybackSpeed({
         −
       </button>
       <select
+        data-playback-control="speed"
         aria-label="Playback speed"
         value={percent}
         onChange={(e) => onChange(Number(e.target.value) / 100)}
@@ -44,6 +46,7 @@ export const PlaybackSpeed = memo(function PlaybackSpeed({
       </select>
       <button
         type="button"
+        data-playback-control="faster"
         aria-disabled={!canSpeedUp}
         aria-label={`Increase speed by ${step}%`}
         title={`Faster (+${step}%)`}

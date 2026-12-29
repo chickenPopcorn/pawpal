@@ -46,7 +46,7 @@ const DUE_SECONDS = 0.001;
 /** Length of each voice's attack ramp. */
 const ATTACK_SECONDS = 0.003;
 const MEMORY_MESSAGE =
-  "This passage needs too many piano samples. Try one hand or a shorter loop.";
+  "This passage needs too many piano samples. Try a shorter loop.";
 /** The recordings that play these notes. */
 const sampleFiles = (notes: readonly PianoNote[]) =>
   new Set(

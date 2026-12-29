@@ -59,7 +59,6 @@ test("speed steps, direct choices and appearance work during full screen practic
   await speed.selectOption("80");
   await page.locator(".fullscreen-toggle").click();
   await expect(page.locator(".play")).toContainText("Pause");
-  await page.locator(".more-practice").click();
   await faster.focus();
   await faster.press("Space");
   await expect(speed).toHaveValue("85");
@@ -102,4 +101,19 @@ test("repeated keyboard presses stop at the speed limits without triggering play
     );
     await expect(page.locator(".play")).toContainText("Play");
   }
+});
+
+test("high contrast fullscreen shows a readable native appearance picker without the overlaid icon", async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  await page.locator(".fullscreen-toggle").click();
+  const theme = page.getByRole("combobox", { name: "Appearance" });
+  await expect(page.locator(".piano-expanded .appearance svg")).toBeHidden();
+  await expect(theme).toBeInViewport({ ratio: 1 });
+  expect((await theme.boundingBox())!.width).toBeGreaterThan(75);
+  await theme.selectOption("dark");
+  await expect(theme).toHaveValue("dark");
 });

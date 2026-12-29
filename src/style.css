@@ -1042,6 +1042,7 @@ h1 {
   outline: 2px solid var(--action);
   outline-offset: 3px;
 }
+.toolbar-strip,
 .toolbar-preferences {
   display: contents;
 }
@@ -1200,23 +1201,6 @@ h1 {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.song-navigation {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 6px;
-}
-.song-navigation button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 var(--space-3);
-  font-size: var(--text-sm);
-  min-height: 32px;
-}
-.song-navigation button:disabled {
-  cursor: default;
-  opacity: 0.4;
 }
 .piano-notice {
   margin-bottom: 10px;
@@ -2571,24 +2555,79 @@ footer a {
 .piano-expanded::backdrop {
   background: var(--studio);
 }
+/* Keep the transport reachable while the secondary controls scroll on phones. */
 .piano-expanded .practice-toolbar {
   position: sticky;
   top: 0;
   z-index: 2;
   background: var(--studio);
-  flex-wrap: wrap;
-  gap: 12px;
-  margin: -4px -4px 8px;
-  padding: 4px;
+  flex-wrap: nowrap;
+  --tool-gap: 12px;
+  gap: var(--tool-gap);
+  margin: -4px 0 8px;
 }
-.piano-expanded .practice-toolbar .tabs,
-.piano-expanded .practice-toolbar .hands,
-.piano-expanded .transport-buttons {
-  flex-shrink: 0;
+.piano-expanded .toolbar-strip {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: var(--tool-gap);
+  padding: 5px;
+  margin-inline: -5px 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-padding-inline: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+  white-space: nowrap;
+}
+.piano-expanded .toolbar-strip > :not(.fullscreen-song-heading),
+.piano-expanded .playback-cluster {
+  flex: none;
+}
+.piano-expanded .fullscreen-song-heading {
+  flex: 1 1 auto;
+  min-width: 144px;
 }
 .piano-expanded .playback-cluster {
-  flex-shrink: 0;
+  flex-wrap: nowrap;
+  gap: var(--tool-gap);
   margin-left: 0;
+}
+.piano-expanded .play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 96px;
+  min-height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--action);
+  color: var(--on-accent);
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+.piano-expanded .play:enabled:hover {
+  background: color-mix(in srgb, var(--action) 90%, var(--text));
+}
+.piano-expanded .fullscreen-toggle,
+.piano-expanded .appearance select {
+  min-height: 42px;
+  justify-content: center;
+  font-size: var(--text-sm);
+}
+.piano-expanded
+  .toolbar-strip
+  :is(.tabs, .hands, .transport-buttons, .speed)
+  button {
+  min-height: 34px;
+}
+.mode-icon,
+.hand-short {
+  display: none;
 }
 .piano-expanded .roll {
   flex: 1;
@@ -2623,10 +2662,6 @@ footer a {
   }
 }
 @media (max-width: 700px), (max-height: 600px) {
-  .song-navigation button {
-    padding: 0 var(--space-3);
-    font-size: var(--text-sm);
-  }
   .practice-toolbar {
     gap: 7px 12px;
     margin-bottom: 8px;
@@ -2667,87 +2702,6 @@ footer a {
 .is-practicing .sheet-timeline-legend {
   display: none;
 }
-.more-practice {
-  display: none;
-}
-.piano-expanded .fullscreen-toggle .exit-text {
-  font-size: var(--text-sm);
-}
-
-.piano-expanded .playback-cluster,
-.piano-expanded .transport-buttons {
-  display: contents;
-}
-.piano-expanded .fullscreen-song-heading {
-  flex: 1 1 0;
-  min-width: 0;
-}
-.piano-expanded .more-practice {
-  display: block;
-  order: 2;
-  min-height: 40px;
-  padding: 0 12px;
-}
-.piano-expanded .play {
-  order: 1;
-  min-height: 40px;
-  border-radius: 10px;
-}
-.piano-expanded .fullscreen-toggle {
-  order: 3;
-}
-.piano-expanded
-  .practice-toolbar
-  :is(
-    .toolbar-preferences,
-    .square,
-    .playback-status,
-    .song-navigation,
-    .appearance
-  ) {
-  display: none;
-}
-.piano-expanded .options-open::before {
-  content: "";
-  order: 4;
-  flex-basis: 100%;
-}
-.piano-expanded .options-open .toolbar-preferences {
-  display: contents;
-}
-.piano-expanded
-  .options-open
-  :is(.tabs, .hands, .square, .playback-status, .song-navigation, .appearance) {
-  display: flex;
-  order: 5;
-  max-width: 100%;
-}
-.piano-expanded .options-open .square {
-  align-items: center;
-  justify-content: center;
-  min-height: 40px;
-}
-@media (max-width: 700px) {
-  .piano-expanded .fullscreen-toggle .exit-text span,
-  .piano-expanded .fullscreen-book,
-  .piano-expanded .playback-status .time {
-    display: none;
-  }
-  .piano-expanded .fullscreen-song-title {
-    font-size: 16px;
-  }
-  .piano-expanded .play {
-    width: 78px;
-  }
-  .piano-expanded .practice-toolbar {
-    gap: 5px;
-  }
-  .piano-expanded .more-practice,
-  .piano-expanded .fullscreen-toggle {
-    padding: 0 8px;
-  }
-}
-
 /* Fullscreen uses one transport. Both views can seek without leaving the stage. */
 .focus-views {
   display: flex;
@@ -2864,41 +2818,172 @@ footer a {
   min-height: 0;
   margin-top: 10px;
 }
-@media (min-width: 1040px) {
-  .piano-expanded .practice-toolbar .playback-status {
-    display: flex;
-    order: 1;
+/* Drop labels progressively, leaving each control in the same position. */
+@media (max-width: 1719px) {
+  .piano-expanded .practice-toolbar {
+    --tool-gap: 8px;
   }
-  .piano-expanded .practice-toolbar .play {
-    order: 2;
-  }
-  .piano-expanded .more-practice {
-    order: 3;
-  }
-  .piano-expanded .fullscreen-toggle {
-    order: 4;
+  .piano-expanded .exit-text span {
+    display: none;
   }
 }
-@media (max-width: 810px) {
-  .piano-expanded .practice-toolbar {
-    gap: 6px;
+@media (max-width: 1619px) {
+  .piano-expanded .appearance select {
+    width: 42px;
+    padding: 0;
+    color: transparent;
+    background-image: none;
+  }
+  .piano-expanded .appearance option {
+    color: var(--text);
+    background: var(--control);
+  }
+  .piano-expanded .appearance svg {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .piano-expanded .speed > span:first-child,
+  .piano-expanded .exit-text {
+    display: none;
+  }
+  .piano-expanded .fullscreen-toggle {
+    width: 42px;
+    padding: 0;
+  }
+  .piano-expanded .practice-toolbar .toolbar-strip :is(.tabs, .hands) button {
+    padding-inline: 8px;
   }
   .focus-views label {
-    padding-inline: 8px;
+    padding-inline: 9px;
+  }
+  .piano-expanded .fullscreen-song-title {
+    font-size: 18px;
+  }
+}
+@media (max-width: 1399px) {
+  .focus-views label span {
+    display: none;
+  }
+  .focus-views label {
+    width: 40px;
+    padding: 0;
+  }
+  .piano-expanded .practice-toolbar {
+    --tool-gap: 6px;
+  }
+}
+@media (max-width: 1219px) {
+  .piano-expanded .hand-label {
+    display: none;
+  }
+  .piano-expanded .hand-short {
+    display: inline;
+    font-weight: 600;
+  }
+  .piano-expanded .practice-toolbar .toolbar-strip .hands button {
+    padding-inline: 5px;
+    min-width: 37px;
     gap: 4px;
+  }
+  .piano-expanded .fullscreen-song-heading {
+    min-width: 110px;
+  }
+  .piano-expanded .fullscreen-song-title {
+    font-size: 16px;
+  }
+}
+@media (max-width: 1109px) {
+  .piano-expanded .mode-label {
+    display: none;
+  }
+  .piano-expanded .mode-icon {
+    display: block;
+  }
+  .piano-expanded .practice-toolbar .toolbar-strip .tabs button {
+    width: 36px;
+    padding: 0;
+  }
+  .piano-expanded .play {
+    width: 80px;
+  }
+}
+@media (max-width: 989px) {
+  .piano-expanded .play {
+    width: 42px;
+  }
+  .piano-expanded .play:not([aria-busy="true"]) .play-label {
+    display: none;
+  }
+  .piano-expanded .play[aria-busy="true"] .play-label {
+    font-size: 0;
+  }
+  .piano-expanded .play[aria-busy="true"] .play-label::after {
+    content: "…";
+    font-size: 18px;
+  }
+
+  .piano-expanded .playback-status {
+    padding-inline: 3px;
+  }
+  .piano-expanded .fullscreen-song-heading {
+    min-width: 94px;
+  }
+}
+@media (min-width: 760px) and (max-width: 939px) {
+  .piano-expanded .practice-toolbar {
+    --tool-gap: 4px;
+  }
+  .piano-expanded
+    .toolbar-strip
+    :is(.tabs, .hands, .transport-buttons, .focus-views) {
+    gap: 1px;
+    padding: 2px;
+    min-height: 38px;
+  }
+  .piano-expanded .practice-toolbar .toolbar-strip .hands button {
+    padding-inline: 3px;
+    min-width: 34px;
+    gap: 3px;
+  }
+  .piano-expanded .practice-toolbar .toolbar-strip .tabs button,
+  .piano-expanded .focus-views label {
+    width: 32px;
+  }
+  .piano-expanded .fullscreen-song-heading {
+    min-width: 90px;
+  }
+}
+@media (min-width: 760px) and (max-width: 853px) {
+  /* Keep every speed available from the percentage picker on tablets. */
+  .piano-expanded .speed button {
+    display: none;
+  }
+  .piano-expanded .fullscreen-song-heading {
+    min-width: 84px;
+  }
+}
+@media (max-width: 759px) {
+  .piano-expanded .fullscreen-book {
+    display: none;
+  }
+  .piano-expanded .fullscreen-song-heading {
+    flex: 0 1 clamp(96px, 25vw, 145px);
+    min-width: clamp(96px, 25vw, 145px);
+  }
+  .piano-expanded .fullscreen-song-title {
+    padding-top: 0;
+  }
+  .piano-expanded .toolbar-strip {
+    mask-image: linear-gradient(to left, transparent, black 16px);
+    padding-inline-end: 18px;
+    scroll-padding-inline-end: 18px;
+  }
+  .piano-expanded .toolbar-strip :is(.tabs, .hands, .transport-buttons) button,
+  .focus-views label {
+    min-height: 38px;
   }
 }
 @media (max-width: 610px) and (min-height: 481px), (max-width: 529px) {
-  .piano-expanded .focus-views {
-    order: 4;
-    flex: 1 1 100%;
-  }
-  .piano-expanded .focus-views label {
-    flex: 1;
-  }
-  .piano-expanded .options-open::before {
-    display: none;
-  }
   .focus-seek {
     padding-top: 4px;
     gap: 8px;
@@ -2939,15 +3024,6 @@ footer a {
   }
   .piano-expanded .practice-toolbar {
     margin-bottom: 2px;
-  }
-}
-@media (max-height: 480px) and (min-width: 530px) and (max-width: 610px) {
-  .focus-views label {
-    padding-inline: 7px;
-    font-size: 12px;
-  }
-  .focus-views label svg {
-    display: none;
   }
 }
 @media (forced-colors: active) {
@@ -3109,7 +3185,15 @@ footer a {
   .appearance select {
     appearance: auto;
   }
-  .top .appearance svg {
+  /* Forced colors can override transparent text. Show the native picker
+     at its intrinsic width so the icon and the value never overlap. */
+  .piano-expanded .appearance select {
+    width: auto;
+    color: ButtonText;
+    padding-inline: 8px;
+  }
+  .top .appearance svg,
+  .piano-expanded .appearance svg {
     display: none;
   }
   .practice-star {

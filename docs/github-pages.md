@@ -73,7 +73,7 @@ npm run preview
 After deployment, open **https://piano.pollos.us/** in desktop Chrome or Edge and
 check that Google sign-in works and that the logo, sheet-music fonts, piano
 samples, library songs and MIDI downloads load.
-Try Listen, full screen and the song-navigation controls. Grant MIDI permission
+Try Listen, full screen and the song-switching keyboard shortcuts. Grant MIDI permission
 on this new origin and verify the physical piano, including chords and pedal.
 
 Settings and practice progress sync to each user's Supabase account, so they

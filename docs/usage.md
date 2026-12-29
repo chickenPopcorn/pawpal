@@ -146,18 +146,16 @@ slurs, dynamics or repeats missing from MIDI.
 
 The sheet-music timeline above the waterfall follows the current bar. Accepted
 notes fade to 50% opacity in practice modes; Listen marks the notes as it plays
-them. Disabled hands remain visible at half opacity. Written
+them. The hand Paw Pal plays for you stays visible at half opacity. Written
 rhythms and rests are preserved for the lessons; a song built from plain MIDI
 uses approximate note values derived from performed timing.
 Click a note to jump to it, or drag the purple cursor anywhere on the score.
 Hold at either edge of an engraved row for half a second to move to the
 previous or next row. Playback resumes on release if it was running.
 An active passage loop keeps seeking inside its bounds. The focused
-score also supports Shift+arrow for a bar and Home/End. Left/Right arrow keys
-select the previous/next song in the current book and start playback,
-as do the Previous/Next buttons in full screen. Mode,
-restart, playback, speed, time and full-screen controls share the row above the
-score.
+score also supports Shift+arrow for a bar and Home/End. When the practice
+area has focus, the left and right arrow keys switch songs within the current
+book and start playback. This also works in full screen.
 On a phone, **Resume practice** above the calendar starts the current song. Expand the keyboard help near the top to find computer shortcuts.
 Play brings the score and piano into view. The starting hand guide stays just above them.
 **Appearance** starts on System and follows your device. Choose Light or Dark to override it on this browser. You can change it on the sign-in screen, in the header, or in full screen without restarting practice.
@@ -168,8 +166,10 @@ and Rhythm, you can play the compact keyboard below the score. Switch back to
 Waterfall for the falling notes and optional 3D hands.
 
 Both views share the same position, speed, hand selection and loop. Drag the
-bottom slider to seek within the song or active loop. **More** opens the other
-practice controls. Exit returns to the studio with both views together. Opening
+bottom slider to seek within the song or active loop. The toolbar uses icons
+as space gets tighter. On phones, swipe the toolbar sideways to reach the
+other controls. Play, Pause and Exit stay in view. Exit returns to the
+studio with both views together. Opening
 full screen again uses the last view you chose until you reload the page.
 
 Enter opens full screen and starts playback. It also resumes a paused
@@ -186,21 +186,25 @@ no guessed finger numbers.
 
 1. Choose a piece from George Bear’s Classes; use **Songs or pages** to search titles, composers, workbook pages or activities. Clear returns to the full library.
 2. Click **Connect your piano** in the header to grant MIDI permission the first time; it changes to **Piano connected**. See [MIDI and USB pianos](midi.md) for reconnecting and choosing an input.
-3. Choose **Listen**, **Wait for me**, or **Rhythm**, enable one or both hands, and press Play. Listen plays your part for you and works without a piano. In Wait for me and Rhythm the app never plays your part: you do. Computer shortcuts and clickable on-screen keys also provide practice input. Turn on **Duet** beside the hands to hear the book's teacher part play along, in every mode (see [Duet](#duet)). In Listen and Rhythm, the **Metronome** button beside the loop button clicks every beat after a count-in (see [Metronome](#metronome)).
+3. Choose **Listen**, **Wait for me**, or **Rhythm**, enable one or both hands, and press Play. Listen plays both hands. In Wait for me and Rhythm, play the checked hands yourself. If you check only one hand, Paw Pal plays the other automatically. Computer shortcuts and clickable on-screen keys also provide practice input. Turn on **Duet** beside the hands to hear the book's teacher part play along, in every mode (see [Duet](#duet)). In Listen and Rhythm, the **Metronome** button beside the loop button clicks every beat after a count-in (see [Metronome](#metronome)).
 4. Use **−** and **+** to change speed in 5% steps or select a percentage directly (20–140%). Seek or restart, and set passage boundaries in song seconds using A/B or the numeric fields. Looping is on by default and repeats the full song or selected passage. Turn it off with the loop button; that choice and the passage bounds are remembered for each song.
 
 ## Modes
 
-What the app plays depends on the mode:
+Check **Left** or **Right** to choose the part you want to practice. A speaker
+beside the other hand means Paw Pal plays it for you. Only the checked hand
+is scored. With both hands checked, you practice both. Changing hands during
+playback continues from the current position. If the song is paused, press
+**Play** to begin. Turning both hands off stops playback. Tracks set to
+**Skip** stay silent.
 
-| Mode        | Duet off                 | Duet on                               |
-| ----------- | ------------------------ | ------------------------------------- |
-| Listen      | your part (chosen hands) | your part and the teacher duet        |
-| Wait for me | nothing                  | the teacher duet, which waits for you |
-| Rhythm      | nothing                  | the teacher duet                      |
+| Mode        | One hand checked                                    | Both hands checked                  |
+| ----------- | --------------------------------------------------- | ----------------------------------- |
+| Listen      | Hear both parts and follow the checked hand         | Hear and follow both parts          |
+| Wait for me | The other hand plays along and waits for your notes | Play both parts at your own pace    |
+| Rhythm      | The other hand plays along at the chosen speed      | Play both parts at the chosen speed |
 
-The only difference between Wait for me and Rhythm is that Wait for me stops at
-each note until you play it, and Rhythm does not.
+**Duet** adds the teacher’s part independently in all three modes.
 
 **Wait for me** accepts correct notes up to the selected timing tolerance early and holds the shared timeline at each remaining note/chord until every chord pitch has been pressed and is physically held. Accepting an early note does not jump the timeline forward. Repeated notes need a release and fresh press; a sustain pedal cannot satisfy a physical chord. The keys to play are highlighted on the keyboard and the score, and announced to screen readers.
 
@@ -252,7 +256,7 @@ Laptop audio coalesces duplicate pitches at the same onset and allows at most 64
 
 ## Sound
 
-Your physical piano supplies live piano sound, and when it has a MIDI output it plays all of the app's sound too (see [Play the app's sound on a USB piano](midi.md#play-the-apps-sound-on-a-usb-piano)). Without a MIDI output, Listen, the duet and on-screen keys play on the laptop with Accurate-Salamander Grand Piano 6.2a: all sixteen recorded intensity layers of a Yamaha C5, in lossless 24-bit stereo FLAC. The player preserves the source preset’s per-key tuning, attack offsets and volume balance, with natural release tails. Only the recordings needed for the selected notes and velocities load before playback; decoded samples are reused within a 512 MiB cache. Very large selections may need one hand or a shorter loop. The player also includes the preset's optional recorded details: string harmonics when a key is released with the pedal up, key release noise, pedal noise, and pseudo pedal resonance for notes struck with the pedal down. These load only for the notes and pedal changes that trigger them. The complete bundled sample bank is about 753 MiB, but it is not downloaded in full on page load. No external audio service is contacted. Recording credits, adaptation details and the CC BY 3.0 license are in [the sample credits](../public/audio/accurate-salamander/CREDITS.md). Leaving the page hidden pauses playback to avoid invisible practice and background scheduling gaps.
+Your physical piano supplies live piano sound, and when it has a MIDI output it plays all of the app's sound too (see [Play the app's sound on a USB piano](midi.md#play-the-apps-sound-on-a-usb-piano)). Without a MIDI output, Listen, automatic accompaniment, the duet and on-screen keys play on the laptop with Accurate-Salamander Grand Piano 6.2a: all sixteen recorded intensity layers of a Yamaha C5, in lossless 24-bit stereo FLAC. The player preserves the source preset’s per-key tuning, attack offsets and volume balance, with natural release tails. Only the recordings needed for the selected notes and velocities load before playback; decoded samples are reused within a 512 MiB cache. Very large selections may need a shorter loop. The player also includes the preset's optional recorded details: string harmonics when a key is released with the pedal up, key release noise, pedal noise, and pseudo pedal resonance for notes struck with the pedal down. These load only for the notes and pedal changes that trigger them. The complete bundled sample bank is about 753 MiB, but it is not downloaded in full on page load. No external audio service is contacted. Recording credits, adaptation details and the CC BY 3.0 license are in [the sample credits](../public/audio/accurate-salamander/CREDITS.md). Leaving the page hidden pauses playback to avoid invisible practice and background scheduling gaps.
 
 ### Piano sound
 

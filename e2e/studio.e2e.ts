@@ -277,3 +277,57 @@ test("phone startup puts the current piece and input help in reach", async ({
   await expect(page.locator(".play")).toContainText("Pause");
   await expect(page.locator(".play")).toBeInViewport();
 });
+
+test("single-hand practice sounds the other part while waiting only for the selected hand", async ({
+  page,
+}) => {
+  // Observe actual Web Audio starts. The fixture opens with left-hand notes
+  // and the right hand enters later. Duet stays off for the whole test.
+  await page.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      document.dispatchEvent(new Event("sample-start"));
+      start.apply(this, args);
+    };
+    document.addEventListener("sample-start", () => {
+      document.documentElement.dataset.sampleStarted = "yes";
+    });
+  });
+  await page.goto("/");
+  const hands = page.getByRole("group", { name: "Practice hands" });
+  const left = hands.getByRole("button", { name: "Left", exact: true });
+  const play = page.locator(".play");
+  const score = page.locator(".sheet-timeline-svg");
+  await mode(page, "Wait for me").click();
+  await play.click();
+  await expect(score).toHaveAttribute("aria-valuenow", "0.75");
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-sample-started",
+    "yes",
+  );
+  await left.click();
+  await expect(left).toHaveAttribute("aria-pressed", "false");
+  await expect(left).toHaveAttribute(
+    "aria-description",
+    /Played automatically/,
+  );
+  await expect(hands.getByRole("button", { name: "Duet" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-sample-started",
+    "yes",
+    { timeout: 15000 },
+  );
+  await expect
+    .poll(async () => Number(await score.getAttribute("aria-valuenow")))
+    .toBeGreaterThan(1.5);
+  await play.click();
+  await left.click();
+  await expect(left).not.toHaveAttribute(
+    "aria-description",
+    /Played automatically/,
+  );
+  await expect(play).toHaveText("Play");
+});

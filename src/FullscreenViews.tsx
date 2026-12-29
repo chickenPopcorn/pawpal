@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef } from "react";
 
 export type FocusView = "waterfall" | "score";
+const viewNames = { waterfall: "Waterfall", score: "Sheet music" };
 export const FullscreenViews = memo(function FullscreenViews({
   view,
   onChange,
@@ -11,10 +12,11 @@ export const FullscreenViews = memo(function FullscreenViews({
   return (
     <div className="focus-views" role="radiogroup" aria-label="Fullscreen view">
       {(["waterfall", "score"] as const).map((value) => (
-        <label key={value}>
+        <label key={value} title={viewNames[value]}>
           <input
             type="radio"
             name="fullscreen-view"
+            aria-label={viewNames[value]}
             checked={view === value}
             onChange={() => onChange(value)}
           />
@@ -35,7 +37,7 @@ export const FullscreenViews = memo(function FullscreenViews({
               <path d="M2 5h9M2 9h6M2 13h5M2 17h4M12 17V6l9-2v11M12 10l9-2m-9 9a3 2.4 0 1 1-6 0 3 2.4 0 1 1 6 0Zm9-2a3 2.4 0 1 1-6 0 3 2.4 0 1 1 6 0Z" />
             )}
           </svg>
-          {value === "waterfall" ? "Waterfall" : "Sheet music"}
+          <span>{viewNames[value]}</span>
         </label>
       ))}
     </div>

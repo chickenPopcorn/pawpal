@@ -75,6 +75,16 @@ export function usePianoFullscreen(onEnter: () => void) {
     }
     // Neutral focus keeps practice shortcuts available without hijacking Exit.
     element.focus({ preventScroll: true });
+    // Enter can open the stage from the document body. Play and Speed move
+    // between toolbar groups and remount, so remember their logical identity.
+    let playbackFocus: string | undefined;
+    const rememberPlaybackFocus = (event: FocusEvent) => {
+      playbackFocus =
+        event.target instanceof HTMLElement
+          ? event.target.dataset.playbackControl
+          : undefined;
+    };
+    element.addEventListener("focusin", rememberPlaybackFocus);
     const keyboard = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         // Native popovers get the first Escape even when Tab moved focus to
@@ -110,7 +120,20 @@ export function usePianoFullscreen(onEnter: () => void) {
       document.removeEventListener("keydown", keyboard);
       document.body.style.overflow = priorOverflow;
       for (const item of outside) item.element.inert = item.inert;
-      previousFocus.current?.focus();
+      element.removeEventListener("focusin", rememberPlaybackFocus);
+      const launcher = previousFocus.current;
+      if (launcher?.isConnected && launcher !== document.body) launcher.focus();
+      if (element.isConnected && document.activeElement === document.body) {
+        const control =
+          playbackFocus &&
+          element.querySelector<HTMLElement>(
+            `[data-playback-control="${playbackFocus}"]:not(:disabled)`,
+          );
+        // Fullscreen-only controls disappear. Return to the neutral stage
+        // so the next Space pauses instead of activating the entry button.
+        if (control) control.focus();
+        else element.focus({ preventScroll: true });
+      }
     };
   }, [expanded]);
   return { stage, expanded, enter, toggle: expanded ? leave : enter };

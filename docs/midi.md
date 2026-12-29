@@ -16,7 +16,7 @@ Your physical piano supplies live piano sound. The app never echoes incoming USB
 
 In desktop Chrome or Edge, connect a piano that exposes a MIDI **output** as well
 as an input. When it connects, all of the app's sound goes to the piano instead
-of the laptop: Listen's playback of your part, the teacher duet, keys played on
+of the laptop: both hands in Listen, automatic accompaniment, the teacher duet, keys played on
 screen or with computer shortcuts, and the song's sustain pedal (CC64). Only
 the metronome's click stays on the laptop (see below). The app
 picks the output named like the piano's input, or else the only output there
@@ -31,8 +31,8 @@ Everything goes out on the same MIDI channel as the latest key played on the
 piano (channel 1 until the first keypress). The metronome's click is never
 sent: on a piano with one channel it would sound as a piano note and ring
 with the song's pedal, so it always plays on the laptop. The student's physical keys remain
-live on the piano and are never sent back to it. The teacher still waits at each
-**Wait for me** gate and resumes when the student plays the requested note. If
+live on the piano and are never sent back to it. The other hand and teacher accompaniment both wait at each
+**Wait for me** gate and resume when the student plays the requested note. If
 the piano's output disconnects or cannot open, playback stops and **Sound** goes
 back to Laptop, so the next Play uses the laptop. The piano is chosen again when
 it reconnects; choose it under **Sound** to retry sooner.

@@ -54,14 +54,18 @@ for (const activation of ["Enter", "Space"]) {
         [320, 568],
       ]) {
         await page.setViewportSize({ width, height });
-        for (const open of [false, true]) {
-          if (open) await page.locator(".more-practice").click();
-          await page
-            .locator("[data-testid=waterfall]")
-            .evaluate((e) => e.scrollIntoView({ block: "end" }));
+        await page
+          .getByTestId("waterfall")
+          .evaluate((e) => e.scrollIntoView({ block: "end" }));
+        const strip = page.locator(".toolbar-strip");
+        for (const end of [false, true]) {
+          await strip.evaluate(
+            (element, toEnd) =>
+              (element.scrollLeft = toEnd ? element.scrollWidth : 0),
+            end,
+          );
           for (const button of [exit, page.locator(".play")])
             await expect(button).toBeInViewport({ ratio: 1 });
-          if (open) await page.locator(".more-practice").click();
         }
       }
       await exit.focus();
@@ -283,4 +287,153 @@ test("the score keyboard grows with the available space and keeps its black-key 
       await expect(el).toBeInViewport({ ratio: 1 });
     }
   }
+});
+
+test("fullscreen fits the practice controls on one line and keeps icons accessible", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(Element.prototype, "requestFullscreen", {
+      value: undefined,
+    }),
+  );
+  await page.goto("/");
+  await page.locator(".fullscreen-toggle").click();
+  const toolbar = page.locator(".piano-expanded .practice-toolbar");
+  const strip = toolbar.locator(".toolbar-strip");
+  const play = toolbar.locator(".play");
+  await expect(play).toHaveText("Pause");
+  await play.click();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(
+    toolbar.getByRole("button", {
+      name: /^(More|Less|Previous song|Next song)$/,
+    }),
+  ).toHaveCount(0);
+  const mode = toolbar.getByRole("button", { name: "Rhythm" });
+  const sheet = toolbar.getByRole("radio", { name: "Sheet music" });
+  const exit = toolbar.getByRole("button", { name: "Exit full screen" });
+  for (const width of [
+    2560, 1720, 1620, 1440, 1400, 1366, 1280, 1220, 1110, 1024, 990, 940, 854,
+    844, 768, 760, 390, 320,
+  ]) {
+    await page.setViewportSize({ width, height: width === 844 ? 390 : 768 });
+    const layout = await toolbar.evaluate((el) => {
+      const strip = el.querySelector(".toolbar-strip")!;
+      const mid = Array.from(el.querySelectorAll("button, select, label"))
+        .filter((x) => x.getClientRects().length > 0)
+        .map((x) => {
+          const r = x.getBoundingClientRect();
+          return r.y + r.height / 2;
+        });
+      return {
+        rows: Math.max(...mid) - Math.min(...mid),
+        scroll: strip.scrollWidth - strip.clientWidth,
+        pageOverflow: el.scrollWidth - el.clientWidth,
+      };
+    });
+    expect(layout.rows, "alignment at " + width).toBeLessThan(3);
+    expect(
+      layout.pageOverflow,
+      "page overflow at " + width,
+    ).toBeLessThanOrEqual(1);
+    if (width >= 760)
+      expect(layout.scroll, "toolbar overflow at " + width).toBeLessThanOrEqual(
+        1,
+      );
+    await expect(mode).toBeVisible();
+    await expect(sheet).toBeVisible();
+    await expect(play).toBeInViewport({ ratio: 1 });
+    await expect(exit).toBeInViewport({ ratio: 1 });
+    if (width >= 1400)
+      await expect(
+        toolbar.locator(".focus-views label span").last(),
+      ).toBeVisible();
+    if (width >= 1220)
+      await expect(toolbar.locator(".hand-label").first()).toBeVisible();
+    if (width >= 1110)
+      await expect(toolbar.locator(".mode-label").first()).toBeVisible();
+    if (width <= 1024)
+      await expect(toolbar.locator(".mode-icon").first()).toBeVisible();
+  }
+  await sheet.click();
+  await expect(sheet).toBeChecked();
+  await mode.click();
+  await expect(mode).toHaveAttribute("aria-pressed", "true");
+  const theme = toolbar.getByRole("combobox", { name: "Appearance" });
+  await theme.focus();
+  await expect(theme).toBeInViewport({ ratio: 1 });
+  expect(await strip.evaluate((e) => e.scrollLeft)).toBeGreaterThan(0);
+  await expect(play).toBeInViewport({ ratio: 1 });
+  await exit.click();
+  await expect(page.locator(".fullscreen-toggle")).toBeFocused();
+});
+
+test("keyboard entry and Escape keep focus on the corresponding playback control", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(Element.prototype, "requestFullscreen", {
+      value: undefined,
+    }),
+  );
+  await page.setViewportSize({ width: 1280, height: 720 });
+  for (const selector of [".speed button:last-of-type", ".play"]) {
+    await page.goto("/");
+    await expect(page.locator(".play")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".piano-expanded .play")).toHaveText("Pause");
+    const control = page.locator(selector);
+    for (
+      let tab = 0;
+      tab < 22 &&
+      !(await control.evaluate((e) => document.activeElement === e));
+      tab++
+    )
+      await page.keyboard.press("Tab");
+    await expect(control).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".fullscreen-toggle")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await expect(control).toBeFocused();
+    if (selector === ".play") {
+      await page.keyboard.press("Enter");
+      await expect(control).toHaveText("Play");
+      await expect(page.locator(".fullscreen-toggle")).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      );
+    } else {
+      const speed = page.getByRole("combobox", { name: "Playback speed" });
+      const prior = Number(await speed.inputValue());
+      await page.keyboard.press("Space");
+      await expect(speed).toHaveValue(String(prior + 5));
+      await expect(page.locator(".play")).toHaveText("Pause");
+    }
+  }
+});
+
+test("Space pauses after Escape removes a fullscreen-only control", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(Element.prototype, "requestFullscreen", {
+      value: undefined,
+    }),
+  );
+  await page.goto("/");
+  const toggle = page.locator(".fullscreen-toggle");
+  const play = page.locator(".play");
+  await expect(toggle).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(play).toHaveText("Pause");
+  await page.getByRole("radio", { name: "Sheet music" }).click();
+  await page.keyboard.press("Escape");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Space");
+  await expect(play).toHaveText("Play");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#piano-stage")).toBeFocused();
 });

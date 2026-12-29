@@ -1579,7 +1579,7 @@ describe("sound through a MIDI output", () => {
   });
 });
 
-describe("teacher duet", () => {
+describe("automatic accompaniment and teacher duet", () => {
   const ids = (notes: readonly { id: string }[]) => notes.map((n) => n.id);
   /**
    * The notes the last audio schedule() call was given for this pass, or with
@@ -1596,6 +1596,161 @@ describe("teacher duet", () => {
     const call = vi.mocked(studio.midi.player.schedule).mock.calls.at(-1);
     return call ? ids(call[0]) : [];
   };
+
+  function twoHands(): Song {
+    const fixture = duetSong();
+    const bass = song([
+      [48, 0.5],
+      [50, 1],
+      [52, 2],
+    ]).notes.map((n, i) => ({ ...n, id: "bass-" + i, track: 1, channel: 1 }));
+    const skipped = { ...bass[0], id: "skipped", track: 3 };
+    return {
+      ...fixture,
+      tracks: [
+        ...fixture.tracks,
+        { id: 1, hand: "left", name: "Bass", count: 3 },
+        { id: 3, hand: "off", name: "Skip", count: 1 },
+      ],
+      notes: [...fixture.notes, ...bass, skipped].sort(
+        (a, b) => a.start - b.start,
+      ),
+    };
+  }
+
+  it.each(["left", "right"] as const)(
+    "automatically plays the %s hand and scores only its partner in Rhythm",
+    async (hand) => {
+      const studio = create(twoHands());
+      studio.mode("rhythm");
+      studio.hand(hand);
+      const bass = ["bass-0", "bass-1", "bass-2"];
+      const automatic = hand === "left" ? bass : student;
+      const selected = hand === "left" ? student : bass;
+      expect(studio.playing).toBe(false);
+      expect(studio.accompanimentHand).toBe(hand);
+      expect(ids(studio.notes)).toEqual(selected);
+      expect(ids(studio.practice.notes)).toEqual(selected);
+      await studio.play();
+      const prepared = vi
+        .mocked(studio.audio.setPlaybackNotes)
+        .mock.calls.at(-1)![0];
+      expect(ids(prepared as readonly Note[])).toEqual(automatic);
+      advance(studio, 1.4);
+      expect(scheduled(studio)).toEqual(automatic);
+      expect(studio.practice.hit.size).toBe(0);
+      expect([...studio.practice.missed]).toEqual(
+        selected.slice(0, hand === "left" ? 1 : 2),
+      );
+    },
+  );
+
+  it.each([false, true])(
+    "synchronizes the other hand with Wait gates on MIDI output=%s",
+    async (routed) => {
+      const studio = create(twoHands());
+      output(studio, routed);
+      studio.hand("left");
+      const playing = () => (routed ? sent(studio) : scheduled(studio));
+      await studio.play();
+      advance(studio, 1.2);
+      expect(studio.position).toBe(1);
+      expect(playing()).toEqual(["bass-0"]);
+      expect(studio.transport.held).toBe(true);
+      midi(studio, [0x90, 61, 88]);
+      expect(playing()).toEqual(["bass-0"]);
+      midi(studio, [0x90, 60, 88]);
+      expect(playing()).toEqual(["bass-0", "bass-1"]);
+      expect([...studio.practice.hit]).toEqual(["note-0"]);
+      advance(studio, 1.1);
+      expect(studio.position).toBe(2);
+      expect(playing()).toEqual(["bass-0", "bass-1"]);
+      midi(studio, [0x90, 64, 88]);
+      expect(playing()).toEqual(["bass-0", "bass-1", "bass-2"]);
+      if (!routed) {
+        expect(studio.audio.hold).toHaveBeenCalledTimes(2);
+        expect(studio.audio.reschedule).toHaveBeenCalledTimes(2);
+        expect(scheduled(studio, true)).toEqual(["bass-0"]);
+      } else {
+        expect(studio.audio.prepare).not.toHaveBeenCalled();
+        expect(studio.audio.schedule).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it("keeps the transposed partner separate from the optional teacher and respects loop bounds", async () => {
+    const studio = create(twoHands());
+    studio.mode("rhythm");
+    studio.hand("left");
+    studio.duet();
+    studio.bounds(0.9, 1.9);
+    await studio.play();
+    const played = vi
+      .mocked(studio.audio.setPlaybackNotes)
+      .mock.calls.at(-1)![0] as Note[];
+    expect(played.map((n) => [n.id, n.pitch])).toEqual([
+      ["bass-1", 62],
+      ["duet-1", 48],
+      ["duet-2", 47],
+    ]);
+    expect(studio.practice.notes.map((n) => n.pitch)).toEqual([72]);
+    studio.assign(1, "off");
+    await studio.play();
+    advance(studio, 0.01);
+    expect(scheduled(studio)).toEqual(teacher);
+    expect(studio.accompanimentHand).toBeNull();
+  });
+
+  it("plays an unselected part through a section where the practice hand rests", async () => {
+    const studio = create(
+      song([
+        [60, 0.5],
+        [62, 1],
+      ]),
+    );
+    studio.hand("right");
+    await studio.play();
+    advance(studio, 1);
+    expect(studio.practice.gate).toBeUndefined();
+    expect(studio.playing).toBe(true);
+    expect(scheduled(studio)).toEqual(["note-0", "note-1"]);
+  });
+
+  it("keeps both parts audible in Listen with a single-hand guide", async () => {
+    const studio = create(twoHands());
+    studio.mode("listen");
+    studio.hand("right");
+    await studio.play();
+    advance(studio, 0.2);
+    expect(scheduled(studio).sort()).toEqual([
+      "bass-0",
+      "bass-1",
+      "bass-2",
+      ...student,
+    ]);
+    expect(ids(studio.notes)).toEqual(["bass-0", "bass-1", "bass-2"]);
+  });
+
+  it("resumes from the same position on a live hand change, and stays silent with neither hand", async () => {
+    const studio = create(twoHands());
+    studio.mode("rhythm");
+    await studio.play();
+    advance(studio, 0.25);
+    studio.hand("left");
+    await vi.waitFor(() => expect(studio.playing).toBe(true));
+    expect(studio.position).toBeCloseTo(0.25);
+    advance(studio, 0.01);
+    expect(scheduled(studio)).toEqual(["bass-0", "bass-1", "bass-2"]);
+    studio.hand("left");
+    await vi.waitFor(() => expect(studio.playing).toBe(true));
+    advance(studio, 0.01);
+    expect(scheduled(studio)).toEqual([]);
+    studio.hand("right");
+    studio.hand("left");
+    expect(studio.playing).toBe(false);
+    expect(studio.accompanimentHand).toBeNull();
+    expect(studio.notes).toEqual([]);
+  });
 
   it("starts off, and moves the student part up the printed octaves when on", () => {
     const studio = create(duetSong());
