@@ -172,6 +172,8 @@ export function fittedSize(
 }
 /** What the waterfall and keyboard show. */
 export interface PianoScene {
+  /** Fit the playable part to a compact dock under the fullscreen score. */
+  keysOnly?: boolean;
   song: Song;
   /** The notes of the hands being practiced. */
   notes: Note[];
@@ -199,12 +201,13 @@ export function draw(
     waiting,
     listen,
     duet = [],
+    keysOnly = false,
   }: PianoScene,
 ) {
   const rect = canvas.getBoundingClientRect(),
     dpr = window.devicePixelRatio || 1,
     width = rect.width,
-    height = rect.height;
+    height = keysOnly ? KEYBOARD_HEIGHT : rect.height;
   if (
     canvas.width !== Math.round(width * dpr) ||
     canvas.height !== Math.round(height * dpr)

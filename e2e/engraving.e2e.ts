@@ -147,3 +147,91 @@ test("Tall screens show one piano system through playback, seeking and Guide swi
   await page.locator(".play").click();
   await expect(page.locator(".play")).toContainText("Play");
 });
+
+test("the purple playhead follows a drag, turns rows in both directions and resumes only if playing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('[aria-controls="library-movies"]').click();
+  await page.locator("#library-movies .song").click();
+  await page.getByRole("button", { name: "Listen", exact: true }).click();
+  const sheet = page.locator(".sheet-timeline-svg");
+  const tip = sheet.locator(".sheet-playhead-tip");
+  const line = sheet.locator(".sheet-playhead");
+  const first = sheet.locator(".engraved-number").first();
+  const position = async () =>
+    Number(await sheet.getAttribute("aria-valuenow"));
+  await expect(first).toBeVisible();
+  await sheet.press("Home");
+  const play = page.locator(".play");
+  for (const running of [false, true]) {
+    if (running) {
+      await page.locator(".fullscreen-toggle").click();
+      await expect(play).toHaveText("Pause");
+      await page.getByRole("radio", { name: "Sheet music" }).click();
+      await expect(first).toBeVisible();
+    }
+    await sheet.scrollIntoViewIfNeeded();
+    const start = await first.textContent();
+    const bounds = (await sheet.boundingBox())!;
+    const handle = (await tip.boundingBox())!;
+    const y = handle.y + handle.height / 2;
+    await page.mouse.move(handle.x + handle.width / 2, y);
+    await page.mouse.down();
+    for (const fraction of [0.68, 0.4]) {
+      const x = bounds.x + bounds.width * fraction;
+      await page.mouse.move(x, y, { steps: 4 });
+      const marker = (await line.boundingBox())!;
+      expect(Math.abs(marker.x + marker.width / 2 - x)).toBeLessThan(2);
+    }
+    if (!running) {
+      await page.mouse.move(bounds.x + bounds.width - 2, y);
+      await expect(first).not.toHaveText(start!);
+      await page.mouse.move(bounds.x + 2, y);
+      await expect(first).toHaveText(start!);
+      await page.mouse.move(bounds.x + bounds.width * 0.62, y);
+    }
+    const paused = await position();
+    await page.mouse.up();
+    if (running) {
+      await expect.poll(position).toBeGreaterThan(paused + 0.05);
+    } else {
+      await expect(play).toHaveText("Play");
+      expect(await position()).toBe(paused);
+    }
+  }
+});
+
+test("releasing the score during playback preserves the windowed practice layout and scroll", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  await page.locator('[aria-controls="library-movies"]').click();
+  await page.locator("#library-movies .song").click();
+  await page.getByRole("button", { name: "Listen", exact: true }).click();
+  const sheet = page.locator(".sheet-timeline-svg");
+  await expect(sheet.locator(".engraved-ink")).toBeVisible();
+  const play = page.locator(".play");
+  await play.click();
+  await expect(play).toHaveText("Pause");
+  const stage = page.locator("#piano-stage");
+  await expect(stage).toHaveClass(/is-practicing/);
+  const y = await stage.evaluate((el) => {
+    window.scrollBy(0, el.getBoundingClientRect().top + 75);
+    return window.scrollY;
+  });
+  const box = (await sheet.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.38, box.y + box.height * 0.6);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.6, {
+    steps: 3,
+  });
+  const position = Number(await sheet.getAttribute("aria-valuenow"));
+  await page.mouse.up();
+  await expect
+    .poll(async () => Number(await sheet.getAttribute("aria-valuenow")))
+    .toBeGreaterThan(position + 0.06);
+  expect(await page.evaluate(() => window.scrollY)).toBe(y);
+});

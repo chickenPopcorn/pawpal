@@ -309,8 +309,13 @@ export function makePaper(score: Score, song: Song) {
       line,
       line.length === 1 ? Math.max(width, line[0].width + 120) : width,
     );
+    const last = line.at(-1)!;
+    const start = score.clock.time(line[0].start + score.leadInBeats);
+    const end = score.clock.time(last.start + last.length + score.leadInBeats);
     return {
       ...row,
+      start: line[0].number === 1 ? 0 : start,
+      end: last.number === measures.length ? song.duration : end,
       height: lineHeight,
       cursor(beat: number) {
         return interpolate(row.points, "beat", beat);

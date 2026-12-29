@@ -125,9 +125,6 @@ playback timing stays the same. Turn off **3D hands** to return to the
 standard waterfall. This view also returns automatically in the other
 practice modes or when 3D rendering is unavailable.
 
-**Review fast moves** lists quick hand shifts by bar, hand and time. Select a
-move and press **Play** to repeat it at 40% speed. **Back to** restores your
-place, speed and original loop. Review only lists hands that are enabled.
 On a phone, open **Library & calendar** to change pieces. **Fingering & details**
 shows the starting positions and credits. With reduced motion enabled,
 the 3D demo starts off. Turn it on to watch the hands.
@@ -144,7 +141,10 @@ notes fade to 50% opacity in practice modes; Listen marks the notes as it plays
 them. Disabled hands remain visible at half opacity. Written
 rhythms and rests are preserved for the lessons; a song built from plain MIDI
 uses approximate note values derived from performed timing.
-Click a note or drag across the score to change playback position. The focused
+Click a note to jump to it, or drag the purple cursor anywhere on the score.
+Hold at either edge of an engraved row for half a second to move to the
+previous or next row. Playback resumes on release if it was running.
+An active passage loop keeps seeking inside its bounds. The focused
 score also supports Shift+arrow for a bar and Home/End. Left/Right arrow keys
 select the previous/next song in the current book and start playback,
 as do the Previous/Next buttons in full screen. Mode,
@@ -154,9 +154,17 @@ On a phone, **Resume practice** above the calendar starts the current song. Expa
 Play brings the score and piano into view. The starting hand guide stays just above them.
 **Appearance** starts on System and follows your device. Choose Light or Dark to override it on this browser. You can change it on the sign-in screen, in the header, or in full screen without restarting practice.
 
-In full screen, use More on smaller screens to change the mode, hands, speed or song.
-Full screen expands the score and waterfall and starts the selected practice
-mode. Enter opens full screen and starts playback; it also resumes a paused
+**Full screen & play** starts the current practice mode in **Waterfall** the first
+time. Switch to **Sheet music** for one enlarged line of music. In Wait for me
+and Rhythm, you can play the compact keyboard below the score. Switch back to
+Waterfall for the falling notes and, in Listen on supported pieces, the 3D hands.
+
+Both views share the same position, speed, hand selection and loop. Drag the
+bottom slider to seek within the song or active loop. **More** opens the other
+practice controls. Exit returns to the studio with both views together. Opening
+full screen again uses the last view you chose until you reload the page.
+
+Enter opens full screen and starts playback. It also resumes a paused
 full-screen session. Space pauses or resumes in either view. These
 shortcuts stay inactive while editing a field. When Exit has keyboard focus, Enter or Space activates Exit. Escape returns to the page;
 playback controls remain available in either view. The finger guide always shows

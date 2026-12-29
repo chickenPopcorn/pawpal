@@ -241,6 +241,35 @@ afterEach(() => {
 });
 
 describe("practice studio integration", () => {
+  it("holds a scrub that begins during a metronome audio load until release", async () => {
+    const studio = create(
+      song([
+        [60, 0],
+        [64, 2],
+      ]),
+    );
+    studio.mode("listen");
+    studio.settings.click = true;
+    let finish!: () => void;
+    env.prepareWait = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const pending = studio.play();
+    await vi.waitFor(() => expect(studio.audio.prepare).toHaveBeenCalledOnce());
+    expect(studio.pauseForScrub()).toBe(true);
+    studio.seek(1, { preview: true });
+    finish();
+    await pending;
+    advance(studio, 4);
+    expect(studio.position).toBe(1);
+    expect(studio.playing).toBe(false);
+    expect(studio.audio.prepare).toHaveBeenCalledOnce();
+    expect(studio.progress.attempts).toBe(0);
+    await studio.play();
+    expect(studio.playing).toBe(true);
+    expect(studio.progress.attempts).toBe(1);
+  });
+
   it("restarts a passage still loading without a voice turned off", async () => {
     const studio = create(
       song([
@@ -1856,6 +1885,31 @@ describe("account sync hooks", () => {
     );
   });
 
+  it("previews a score drag within a manual loop and syncs only the released position", () => {
+    const sync = hooks();
+    const studio = new Studio(fixtureLibrary(), sync);
+    active.push(studio);
+    studio.load(
+      song([
+        [60, 1],
+        [64, 3],
+      ]),
+    );
+    studio.bounds(0.25, 2);
+    studio.loop(true);
+    sync.progress.mockClear();
+    studio.seek(3, { preview: true });
+    expect(studio.position).toBeCloseTo(1.999);
+    studio.seek(0, { preview: true });
+    expect(studio.position).toBeCloseTo(0.25);
+    studio.seek(1, { preview: true });
+    expect(sync.progress).not.toHaveBeenCalled();
+    studio.save();
+    expect(sync.progress).toHaveBeenCalledTimes(1);
+    expect(studio.progress.beat).toBe(2);
+    expect(studio.transport.loop).toEqual([0.25, 2]);
+  });
+
   it("reports practice time to the account as it is saved", async () => {
     const sync = hooks();
     const studio = new Studio(fixtureLibrary(), sync);
@@ -2458,68 +2512,5 @@ describe("Replay around a Rhythm miss", () => {
     expect(studio.progress.attempts).toBe(2);
     expect(studio.transport.loop).toEqual([2, 4]);
     expect(studio.playing).toBe(true);
-  });
-});
-
-describe("temporary hand movement review", () => {
-  const move = { hand: "left" as const, time: 2.5, bar: 2, start: 2, end: 3 };
-  it("repeats a move at 40% without changing the saved speed or passage", async () => {
-    const studio = create(
-      song([
-        [60, 0.2],
-        [72, 2.5],
-      ]),
-    );
-    studio.mode("listen");
-    studio.bounds(0.25, 1.25);
-    studio.speed(0.8);
-    studio.seek(0.6);
-    const original = structuredClone(
-      env.values.get("progress:" + studio.song.id),
-    );
-    studio.reviewMove(move);
-    expect(studio.settings.speed).toEqual(0.4);
-    expect(studio.transport.loop).toEqual([2, 3]);
-    expect(studio.position).toBeCloseTo(2);
-    expect(studio.playing).toBe(false);
-    await studio.play();
-    advance(studio, 2.75);
-    expect(studio.position).toBeCloseTo(2.1);
-    studio.reviewMove({ ...move, start: 1.2, end: 2.5 });
-    expect(studio.moveReview?.position).toBeCloseTo(0.6);
-    expect(env.values.get("settings")).toMatchObject({ speed: 0.8 });
-    expect(env.values.get("progress:" + studio.song.id)).toEqual(original);
-    studio.endMoveReview();
-    expect(studio.transport.speed).toEqual(0.8);
-    expect(studio.transport.loop).toEqual([0.25, 1.25]);
-    expect(studio.position).toBeCloseTo(0.6);
-    expect(studio.moveReview).toBeNull();
-  });
-  it("clears a temporary review on switching pieces, hands or practice mode", () => {
-    const studio = create(
-      song([
-        [60, 0.2],
-        [72, 2.5],
-      ]),
-    );
-    studio.mode("listen");
-    studio.loop(false);
-    studio.seek(0.8);
-    studio.reviewMove(move);
-    studio.hand("right");
-    expect(studio.moveReview).toBeNull();
-    expect(studio.loopEnabled).toBe(false);
-    expect(studio.position).toBeCloseTo(0.8);
-    studio.reviewMove(move);
-    studio.mode("wait");
-    expect(studio.moveReview).toBeNull();
-    studio.reviewMove(move);
-    expect(studio.moveReview).toBeNull();
-    studio.mode("listen");
-    studio.reviewMove(move);
-    studio.load(song([[60, 0]], "another"));
-    expect(studio.moveReview).toBeNull();
-    expect(studio.transport.speed).toEqual(1);
-    expect(studio.position).toBe(0);
   });
 });

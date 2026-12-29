@@ -10,11 +10,11 @@ import { edgeTable, triTable } from "three/addons/objects/MarchingCubes.js";
 const v = (...args) => new Vector3(...args);
 const Z = v(0, 0, 1);
 export const lengths = [
-  [1.54, 1.18, 0.96],
-  [1.36, 0.98, 0.74],
-  [1.48, 1.03, 0.76],
-  [1.37, 0.98, 0.74],
-  [1.32, 0.98, 0.8],
+  [1.71, 1.32, 1.04],
+  [1.55, 1.12, 0.83],
+  [1.68, 1.21, 0.87],
+  [1.57, 1.12, 0.82],
+  [1.45, 1.07, 0.82],
 ];
 // Solve the proximal joint by the cosine rule. Couple the last two segments
 // at a fixed flexion, keeping the distal pad at the requested contact point.
@@ -43,27 +43,44 @@ function joints(root, tip, f, sign, hit, flex) {
     .addScaledVector(n, b * Math.sin(delta));
   return [root, j1, j2, tip];
 }
+// The key contacts are fixed by the motion plan. Extend back toward the
+// player so the fingers have room to unfold without moving the pads.
+const knuckleY = -0.82;
+const palmLength = 3.36;
+const wristY = knuckleY - palmLength;
 export function rig(hand) {
   const { sign, roll, pitch, forward, leap, forearmOffset } = hand;
   // Articulate the palm from the wrist, with the arm pointing back to the seat.
   const wrist = v(
     0.2 * sign + forearmOffset * 0.35,
-    -2.83 + forward * 0.18,
+    wristY + forward * 0.18,
     1.29 + leap,
   );
-  const forearm = v(0.15 * sign + forearmOffset, -5.4, 1.11 + leap * 0.5);
+  const forearm = v(
+    0.15 * sign + forearmOffset,
+    wristY - 2.47,
+    1.11 + leap * 0.5,
+  );
   const palm = (X, Y, Z) =>
-    v(sign * X * 1.18, Y - 0.06 + forward * 0.42, 1.64 + Z + leap)
+    v(
+      sign * X * 1.08,
+      knuckleY + Y * (palmLength / 2.77) + forward * 0.8,
+      1.64 + Z + leap,
+    )
       .sub(wrist)
       .applyAxisAngle(v(0, 1, 0), roll * sign)
       .applyAxisAngle(v(1, 0, 0), -pitch)
       .add(wrist);
+  // Fan the outer metacarpals out for wide intervals. Keep the wrist
+  // planted and the bone lengths constant even on a black-key octave.
+  const spread = (i) =>
+    Math.max(0, Math.abs(hand.fingers[i].tip[0] - hand.x) - 2) * 0.1;
   const roots = [
-    [-1.39, -1.14 + 1.0 * forward, -0.51],
+    [-1.39 - spread(0), -1.14 + 0.84 * forward, -0.51],
     [-0.84, -0.04, -0.025],
     [0, 0, 0],
     [0.81, -0.079, -0.1],
-    [1.71, -0.09 + 0.18 * forward, -0.24],
+    [1.65 + spread(4), -0.19 + 0.45 * forward, -0.24],
   ];
   const digits = hand.fingers.map(({ tip, hit, flex }, i) => {
     return joints(
@@ -85,7 +102,7 @@ export function surface() {
     XY = NX * NY,
     N = XY * NZ;
   const xmin = -5.28,
-    ymin = -4.8,
+    ymin = wristY - 1.29,
     zmin = -0.5;
   const field = new Float32Array(N),
     offsets = [0, 1, 1 + NX, NX, XY, XY + 1, XY + NX + 1, XY + NX];
@@ -146,15 +163,15 @@ export function surface() {
     field.fill(1);
     const b = palm;
     // Wrist, heel and the arch of the metacarpals.
-    bone(forearm, wrist, 1.35, 1.1, 0.16, 1, 1, 0.63);
+    bone(forearm, wrist, 1.35, 1.055, 0.38, 1, 1, 0.63);
     bone(
-      b(0.46, -2.42, -0.37),
-      b(0.3, -1.22, -0.21),
-      1.25,
-      1.65,
+      b(0.18, -2.38, -0.37),
+      b(0.32, -1.22, -0.21),
+      1.21,
+      1.53,
       0.35,
       1,
-      0.75,
+      0.89,
       0.4,
     );
     bone(
@@ -169,7 +186,7 @@ export function surface() {
     );
     bone(
       b(-0.62, -1.98, -0.53),
-      b(-1.32, -1.02 + 0.8 * forward, -0.44),
+      b(-1.32, -1.02 + 0.66 * forward, -0.44),
       0.61,
       0.55,
       0.27,
@@ -179,7 +196,7 @@ export function surface() {
     );
     for (let i = 0; i < 5; i++) {
       const [a, j, k, t] = digits[i];
-      const r = [0.41, 0.36, 0.37, 0.35, 0.311][i];
+      const r = [0.395, 0.344, 0.354, 0.331, 0.299][i];
       if (i)
         bone(
           b(a.x * sign * 0.49 + 0.18, -1.84, -0.23),

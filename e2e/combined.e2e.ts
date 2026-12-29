@@ -46,7 +46,7 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
                   name: hand,
                   count: 2,
                 })),
-                notes: [48, 70, 49, 96].map((pitch, i) => ({
+                notes: [48, 60, 49, 84].map((pitch, i) => ({
                   id: "key" + i,
                   pitch,
                   velocity: 0.6,
@@ -96,23 +96,10 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
         name: "3D hands",
         exact: true,
       });
-      const picker = page.getByLabel("Review fast moves at 40% speed");
+      await expect(page.locator(".hand-controls select")).toHaveCount(0);
       const speed = page.getByRole("combobox", { name: "Playback speed" });
       await page.getByRole("button", { name: "Decrease speed by 5%" }).click();
       await expect(speed).toHaveValue("95");
-      await picker.selectOption("0");
-      await expect(speed).toHaveValue("40");
-      await page.getByRole("button", { name: /Back to/ }).click();
-      await expect(speed).toHaveValue("95");
-      await expect(pad).toHaveAttribute("data-position", position!);
-      await expect(picker).toBeFocused();
-      await picker.selectOption("0");
-      await page
-        .getByRole("button", { name: "Return to song", exact: true })
-        .press("Enter");
-      await expect(picker).toBeFocused();
-      await expect(speed).toHaveValue("95");
-      await expect(pad).toHaveAttribute("data-position", position!);
       await toggle.click();
       await expect(page.locator("canvas.piano")).toBeVisible();
       await toggle.click();
@@ -128,6 +115,26 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
         "data-position",
         (await score.getAttribute("aria-valuenow"))!,
       );
+      const fullscreen = page.locator(".fullscreen-toggle");
+      await fullscreen.click();
+      await expect(page.locator(".play")).toHaveText("Pause");
+      await page.locator(".play").click();
+      const point = await pad.getAttribute("data-position");
+      const switchToScore = page.getByRole("radio", { name: "Sheet music" });
+      const switchToWaterfall = page.getByRole("radio", { name: "Waterfall" });
+      await switchToScore.click();
+      await expect(pad).toHaveCount(0);
+      await expect(score).toHaveAttribute("aria-valuenow", point!);
+      await expect(speed).toHaveValue("95");
+      await page.getByRole("button", { name: "Show guide" }).click();
+      await switchToWaterfall.click();
+      await expect(pad).toHaveAttribute("data-position", point!);
+      await switchToScore.click();
+      await expect(
+        page.getByRole("button", { name: "Show score" }),
+      ).toBeVisible();
+      await fullscreen.click();
+      await expect(pad).toBeVisible();
       await pad.dispatchEvent("webglcontextlost");
       await expect(page.locator("canvas.piano")).toBeVisible();
       await page.getByRole("button", { name: "Retry 3D hands" }).click();
@@ -145,3 +152,75 @@ for (const id of ["bearpaws-river-flows-in-you-v1", "bearpaws-summer-v1"]) {
     },
   );
 }
+
+test("changing songs during a delayed scrub resume leaves the new song paused at the library", async ({
+  page,
+}) => {
+  // A 3D-enabled id makes this a transition between two practice layouts.
+  const id = "bearpaws-summer-v1";
+  const entry = {
+    collection: "movies",
+    title: LIBRARY[2].entry.title,
+    id,
+    song: "songs/" + id + ".json",
+  };
+  const headers = { "access-control-allow-origin": "*" };
+  await page.route("**/library/index.json", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({
+          headers,
+          json: { version: 1, songs: [LIBRARY[0].entry, entry] },
+        })
+      : route.fallback(),
+  );
+  await page.route("**/library/" + entry.song, (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ headers, json: { ...LIBRARY[2].song, id } })
+      : route.fallback(),
+  );
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/audio/**", async (route) => {
+    await pending;
+    await route.continue().catch(() => {});
+  });
+  try {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/");
+    await page.locator("[aria-controls=library-movies]").click();
+    await page.locator("#library-movies .song").click();
+    await page.getByRole("button", { name: "Listen", exact: true }).click();
+    await expect(page.locator(".engraved-ink")).toBeVisible();
+    const play = page.locator(".play");
+    await play.click();
+    await expect(play).toHaveText("Loading…");
+    const score = page.locator(".sheet-timeline-svg");
+    await score.scrollIntoViewIfNeeded();
+    const rect = (await score.boundingBox())!;
+    await page.mouse.move(rect.x + rect.width * 0.32, rect.y + rect.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(
+      rect.x + rect.width * 0.62,
+      rect.y + rect.height / 2,
+      { steps: 3 },
+    );
+    await page.mouse.up();
+    await expect(play).toHaveText("Loading…");
+    const book = page.locator("[aria-controls=library-recital-3]");
+    if ((await book.getAttribute("aria-expanded")) !== "true")
+      await book.click();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.locator("#library-recital-3 .song").click();
+    release();
+    await expect(play).toHaveText("Play");
+    await expect(page.locator("#library-recital-3 .song")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  } finally {
+    release();
+  }
+});

@@ -14,7 +14,6 @@ export function useEngraving(
   size: { width: number; height: number },
   measure: number,
   guide: boolean,
-  dragging: boolean,
 ) {
   const solo =
     song.library?.book === "movies" || song.library?.book === "classical";
@@ -48,9 +47,8 @@ export function useEngraving(
   );
   const lines = useMemo(() => paper?.layout(width), [paper, width]);
   const line = lines?.find((system) => system.at(-1)!.number > measure);
-  const held = useRef<Page | undefined>(undefined);
   // Cache the entire displayed system between animation frames.
-  const result = useMemo(() => {
+  const page = useMemo(() => {
     if (guide || !paper || !line) return;
     try {
       return paper.page(line, width);
@@ -58,15 +56,11 @@ export function useEngraving(
       return null;
     }
   }, [guide, paper, line, width]);
-  useLayoutEffect(() => {
-    if (!dragging) held.current = result ?? undefined;
-  }, [result, dragging]);
-  const page = dragging ? held.current : result;
   return {
     solo,
     page,
     loading: solo && prepared?.score !== score,
-    failed: result === null || !!(solo && prepared?.score === score && !paper),
+    failed: page === null || !!(solo && prepared?.score === score && !paper),
   };
 }
 
@@ -119,7 +113,15 @@ export function EngravedInk({
         rx="5"
       />
       <g ref={host} className="engraved-ink" />
-      <g pointerEvents="none" transform={`translate(${x - 14} 0)`}>
+      <g transform={`translate(${x} 0)`}>
+        <rect
+          className="playhead-grip"
+          x="-12"
+          y="20"
+          width="24"
+          height="29"
+          fill="transparent"
+        />
         <line className="sheet-playhead" x1="0" x2="0" y1="38" y2="248" />
         <path className="sheet-playhead-tip" d="M -5 32 H 5 L 0 39 Z" />
       </g>

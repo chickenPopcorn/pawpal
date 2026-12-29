@@ -19,6 +19,12 @@ export function usePracticeShortcuts({
   const spaceHeld = useRef(false);
   const down = useEffectEvent((event: KeyboardEvent) => {
     const target = event.target instanceof Element ? event.target : null;
+    // Keep arrows native on the checked view and the position slider.
+    // Neither control needs Space or Enter for editing.
+    const space = event.key === " " || event.code === "Space";
+    const playbackKey =
+      (space || event.key === "Enter") &&
+      target?.matches(".focus-views input:checked, .focus-seek input");
     if (
       !enabled ||
       event.defaultPrevented ||
@@ -27,9 +33,10 @@ export function usePracticeShortcuts({
       event.metaKey ||
       event.altKey ||
       event.shiftKey ||
-      target?.closest(
-        'input,select,textarea,[contenteditable]:not([contenteditable="false"]),[role="textbox"],[role="slider"],[role="spinbutton"],[role="combobox"],[role="listbox"],[role="grid"],[role="treegrid"],[role="tree"],[role="tablist"],[role="menu"],[role="menubar"],[role="radiogroup"],[role="toolbar"]',
-      )
+      (!playbackKey &&
+        target?.closest(
+          'input,select,textarea,[contenteditable]:not([contenteditable="false"]),[role="textbox"],[role="slider"],[role="spinbutton"],[role="combobox"],[role="listbox"],[role="grid"],[role="treegrid"],[role="tree"],[role="tablist"],[role="menu"],[role="menubar"],[role="radiogroup"],[role="toolbar"]',
+        ))
     )
       return;
 
@@ -38,7 +45,7 @@ export function usePracticeShortcuts({
     );
     const playbackControl = control?.matches(".play");
 
-    if (event.key === " " || event.code === "Space") {
+    if (space) {
       if (control && !playbackControl) return;
       event.preventDefault();
       if (event.repeat || spaceHeld.current) return;

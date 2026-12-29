@@ -70,3 +70,164 @@ for (const activation of ["Enter", "Space"]) {
     },
   );
 }
+
+test("Waterfall and sheet music use the same fullscreen session, speed and position", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(Element.prototype, "requestFullscreen", {
+      value: undefined,
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Listen", exact: true }).click();
+  const enter = page.locator(".fullscreen-toggle"),
+    play = page.locator(".play");
+  const sheet = page.getByRole("radio", { name: "Sheet music" });
+  const waterfall = page.getByRole("radio", { name: "Waterfall" });
+  const bar = page.getByRole("slider", { name: "Playback position" });
+  const score = page.locator(".sheet-timeline-svg");
+  await page.getByLabel("Playback speed", { exact: true }).selectOption("65");
+  await enter.click();
+  await expect(play).toHaveText("Pause", { timeout: 15000 });
+  await expect(waterfall).toBeChecked();
+  await expect(score).toHaveCount(0);
+  await expect(page.locator("canvas.piano")).toBeVisible();
+  await expect
+    .poll(async () => Number(await bar.inputValue()))
+    .toBeGreaterThan(0.15);
+  const before = Number(await bar.inputValue());
+  await sheet.click();
+  await expect(score).toBeVisible();
+  await expect(play).toHaveText("Pause");
+  await expect
+    .poll(async () => Number(await bar.inputValue()))
+    .toBeGreaterThan(before);
+  await expect(page.locator(".roll")).toHaveCount(0);
+  await play.click();
+  await expect(play).toHaveText("Play");
+  const time = await bar.inputValue();
+  await sheet.press("Shift+Tab");
+  await expect(bar).toBeFocused();
+  await bar.press("Tab");
+  await expect(sheet).toBeFocused();
+  await sheet.press("ArrowLeft");
+  await expect(waterfall).toBeChecked();
+  await expect(play).toHaveText("Play");
+  await expect(bar).toHaveValue(time);
+  await bar.press("ArrowRight");
+  const changed = await bar.inputValue();
+  expect(Number(changed)).toBeGreaterThan(Number(time));
+  await sheet.click();
+  await expect(score).toHaveAttribute("aria-valuenow", changed);
+  await expect(page.getByLabel("Playback speed", { exact: true })).toHaveValue(
+    "65",
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.locator("canvas.piano")).toBeVisible();
+  await expect(score).toBeVisible();
+  await expect(score).toHaveAttribute("aria-valuenow", changed);
+  await expect(sheet).toHaveCount(0);
+  await enter.click();
+  await expect(sheet).toBeChecked();
+  await expect(page.locator(".roll")).toHaveCount(0);
+});
+
+test("sheet practice keeps touch keys and wait feedback usable on short screens", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Wait for me" }).click();
+  await page.locator(".fullscreen-toggle").click();
+  await expect(page.locator(".play")).toHaveText("Pause");
+  await page.getByRole("radio", { name: "Sheet music" }).click();
+  const keys = page.getByRole("img", { name: "Playable piano keyboard" });
+  for (const el of [
+    keys,
+    page.locator(".sheet-timeline-svg"),
+    page.locator(".focus-seek"),
+    page.locator(".fullscreen-toggle"),
+  ])
+    await expect(el).toBeInViewport({ ratio: 1 });
+  // Wait for the count-in to reach the first input gate.
+  await expect(
+    page.getByRole("slider", { name: "Playback position" }),
+  ).toHaveValue("0.75");
+  const live = page.locator(".keys-only [role=status]");
+  await expect(live).toBeEmpty();
+  const statusNode = await live.elementHandle();
+  const rect = (await keys.boundingBox())!;
+  await keys.click({ position: { x: 5, y: rect.height - 6 } });
+  await expect(page.locator(".has-correction")).toContainText(
+    "You played C3. Try G3",
+  );
+  expect(
+    await statusNode!.evaluate(
+      (node) => node.isConnected && node.textContent?.includes("Try G3"),
+    ),
+  ).toBe(true);
+  await expect(keys).toBeInViewport({ ratio: 1 });
+  await page.getByRole("radio", { name: "Waterfall" }).click();
+  await expect(page.locator(".has-correction")).toContainText(
+    "You played C3. Try G3",
+  );
+});
+
+test("dragging the fullscreen slider holds the playhead at the loop end and resumes on release", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Listen", exact: true }).click();
+  await page.locator(".fullscreen-toggle").click();
+  const play = page.locator(".play");
+  await expect(play).toHaveText("Pause", { timeout: 15000 });
+  const view = page.getByRole("radio", { name: "Sheet music" });
+  await view.click();
+  await page.keyboard.press("Space");
+  await expect(play).toHaveText("Play");
+  await page.keyboard.press("Enter");
+  await expect(play).toHaveText("Pause");
+  const range = page.getByRole("slider", { name: "Playback position" });
+  const box = (await range.boundingBox())!;
+  const move = async (fraction: number) =>
+    page.mouse.move(box.x + fraction * box.width, box.y + box.height / 2);
+  await move(0.5);
+  await page.mouse.down();
+  await move(1);
+  const end = Number(await range.getAttribute("max"));
+  expect(Number(await range.inputValue())).toBeCloseTo(end, 2);
+  await page.keyboard.press("Space");
+  // Hold across multiple 20 ms transport ticks, long enough for a bad wrap.
+  await page.waitForTimeout(180);
+  expect(Number(await range.inputValue())).toBeCloseTo(end, 2);
+  await move(0.35);
+  const pos = Number(await range.inputValue());
+  expect(pos).toBeLessThan(end * 0.5);
+  await page.mouse.up();
+  await expect
+    .poll(async () => Number(await range.inputValue()))
+    .toBeGreaterThan(pos + 0.08);
+  await page.keyboard.press("Space");
+  await expect(play).toHaveText("Play");
+});
+
+test("releasing at the end with looping off stays at the end", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Listen", exact: true }).click();
+  const loop = page.getByRole("button", { name: "Loop passage" });
+  if ((await loop.getAttribute("aria-pressed")) === "true") await loop.click();
+  await page.locator(".fullscreen-toggle").click();
+  const play = page.locator(".play");
+  await expect(play).toHaveText("Pause", { timeout: 15000 });
+  const range = page.getByRole("slider", { name: "Playback position" });
+  const box = (await range.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width, box.y + box.height / 2);
+  await page.mouse.up();
+  await expect(play).toHaveText("Play");
+  await expect(range).toHaveValue((await range.getAttribute("max"))!);
+});
