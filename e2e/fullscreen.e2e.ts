@@ -306,14 +306,16 @@ test("fullscreen fits the practice controls on one line and keeps icons accessib
   await play.click();
   await page.evaluate(() => document.fonts.ready);
   await expect(
-    toolbar.getByRole("button", { name: /^(More|Less)$/ }),
+    toolbar.getByRole("button", {
+      name: /^(More|Less|Previous song|Next song)$/,
+    }),
   ).toHaveCount(0);
   const mode = toolbar.getByRole("button", { name: "Rhythm" });
   const sheet = toolbar.getByRole("radio", { name: "Sheet music" });
   const exit = toolbar.getByRole("button", { name: "Exit full screen" });
   for (const width of [
-    2560, 1890, 1700, 1480, 1440, 1366, 1300, 1280, 1190, 1070, 1024, 920, 844,
-    768, 390, 320,
+    2560, 1720, 1620, 1440, 1400, 1366, 1280, 1220, 1110, 1024, 990, 940, 854,
+    844, 768, 760, 390, 320,
   ]) {
     await page.setViewportSize({ width, height: width === 844 ? 390 : 768 });
     const layout = await toolbar.evaluate((el) => {
@@ -335,7 +337,7 @@ test("fullscreen fits the practice controls on one line and keeps icons accessib
       layout.pageOverflow,
       "page overflow at " + width,
     ).toBeLessThanOrEqual(1);
-    if (width >= 768)
+    if (width >= 760)
       expect(layout.scroll, "toolbar overflow at " + width).toBeLessThanOrEqual(
         1,
       );
@@ -343,7 +345,13 @@ test("fullscreen fits the practice controls on one line and keeps icons accessib
     await expect(sheet).toBeVisible();
     await expect(play).toBeInViewport({ ratio: 1 });
     await expect(exit).toBeInViewport({ ratio: 1 });
-    if (width === 2560)
+    if (width >= 1400)
+      await expect(
+        toolbar.locator(".focus-views label span").last(),
+      ).toBeVisible();
+    if (width >= 1220)
+      await expect(toolbar.locator(".hand-label").first()).toBeVisible();
+    if (width >= 1110)
       await expect(toolbar.locator(".mode-label").first()).toBeVisible();
     if (width <= 1024)
       await expect(toolbar.locator(".mode-icon").first()).toBeVisible();

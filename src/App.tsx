@@ -1455,42 +1455,6 @@ export function App({
                         </button>
                       </div>
                       {expanded && playbackStatus}
-                      {fullscreen.expanded && (
-                        <div
-                          className="song-navigation"
-                          role="group"
-                          aria-label="Book navigation"
-                        >
-                          <button
-                            aria-label="Previous song"
-                            aria-keyshortcuts="ArrowLeft"
-                            title={
-                              previousSong
-                                ? `Previous: ${previousSong.title} (Left arrow)`
-                                : "First song in this book"
-                            }
-                            disabled={!previousSong || busy}
-                            onClick={() => void navigateSong(previousSong)}
-                          >
-                            <span aria-hidden="true">←</span>
-                            <span className="nav-label-text">Previous</span>
-                          </button>
-                          <button
-                            aria-label="Next song"
-                            aria-keyshortcuts="ArrowRight"
-                            title={
-                              nextSong
-                                ? `Next: ${nextSong.title} (Right arrow)`
-                                : "Last song in this book"
-                            }
-                            disabled={!nextSong || busy}
-                            onClick={() => void navigateSong(nextSong)}
-                          >
-                            <span className="nav-label-text">Next</span>
-                            <span aria-hidden="true">→</span>
-                          </button>
-                        </div>
-                      )}
                       {expanded && <Appearance />}
                     </div>
                     <div className="playback-cluster">

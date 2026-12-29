@@ -1202,23 +1202,6 @@ h1 {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.song-navigation {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 6px;
-}
-.song-navigation button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 var(--space-3);
-  font-size: var(--text-sm);
-  min-height: 32px;
-}
-.song-navigation button:disabled {
-  cursor: default;
-  opacity: 0.4;
-}
 .piano-notice {
   margin-bottom: 10px;
   color: var(--accent-text);
@@ -2631,7 +2614,6 @@ footer a {
   background: color-mix(in srgb, var(--action) 90%, var(--text));
 }
 .piano-expanded .fullscreen-toggle,
-.piano-expanded .song-navigation button,
 .piano-expanded .appearance select {
   min-height: 42px;
   justify-content: center;
@@ -2680,10 +2662,6 @@ footer a {
   }
 }
 @media (max-width: 700px), (max-height: 600px) {
-  .song-navigation button {
-    padding: 0 var(--space-3);
-    font-size: var(--text-sm);
-  }
   .practice-toolbar {
     gap: 7px 12px;
     margin-bottom: 8px;
@@ -2841,24 +2819,15 @@ footer a {
   margin-top: 10px;
 }
 /* Drop labels progressively, leaving each control in the same position. */
-@media (max-width: 1889px) {
+@media (max-width: 1719px) {
   .piano-expanded .practice-toolbar {
     --tool-gap: 8px;
   }
-  .piano-expanded .nav-label-text,
   .piano-expanded .exit-text span {
     display: none;
   }
-  .piano-expanded .song-navigation {
-    gap: 4px;
-  }
-  .piano-expanded .song-navigation button {
-    width: 40px;
-    padding: 0;
-    font-size: 19px;
-  }
 }
-@media (max-width: 1699px) {
+@media (max-width: 1619px) {
   .piano-expanded .appearance select {
     width: 42px;
     padding: 0;
@@ -2891,7 +2860,7 @@ footer a {
     font-size: 18px;
   }
 }
-@media (max-width: 1479px) {
+@media (max-width: 1399px) {
   .focus-views label span {
     display: none;
   }
@@ -2903,7 +2872,7 @@ footer a {
     --tool-gap: 6px;
   }
 }
-@media (max-width: 1299px) {
+@media (max-width: 1219px) {
   .piano-expanded .hand-label {
     display: none;
   }
@@ -2923,7 +2892,7 @@ footer a {
     font-size: 16px;
   }
 }
-@media (max-width: 1189px) {
+@media (max-width: 1109px) {
   .piano-expanded .mode-label {
     display: none;
   }
@@ -2938,7 +2907,7 @@ footer a {
     width: 80px;
   }
 }
-@media (max-width: 1069px) {
+@media (max-width: 989px) {
   .piano-expanded .play {
     width: 42px;
   }
@@ -2960,7 +2929,7 @@ footer a {
     min-width: 94px;
   }
 }
-@media (min-width: 760px) and (max-width: 1019px) {
+@media (min-width: 760px) and (max-width: 939px) {
   .piano-expanded .practice-toolbar {
     --tool-gap: 4px;
   }
@@ -2980,47 +2949,17 @@ footer a {
   .piano-expanded .focus-views label {
     width: 32px;
   }
-  .piano-expanded .song-navigation button {
-    width: 34px;
-  }
-  .piano-expanded .song-navigation {
-    gap: 2px;
-  }
   .piano-expanded .fullscreen-song-heading {
     min-width: 90px;
   }
 }
-@media (min-width: 760px) and (max-width: 919px) {
+@media (min-width: 760px) and (max-width: 853px) {
   /* Keep every speed available from the percentage picker on tablets. */
   .piano-expanded .speed button {
     display: none;
   }
   .piano-expanded .fullscreen-song-heading {
     min-width: 84px;
-  }
-}
-@media (min-width: 760px) and (max-width: 829px) {
-  .work-main.piano-expanded {
-    padding-inline: 6px;
-  }
-  .piano-expanded .practice-toolbar {
-    --tool-gap: 3px;
-  }
-  .piano-expanded .play,
-  .piano-expanded .appearance select,
-  .piano-expanded .fullscreen-toggle {
-    width: 36px;
-  }
-  .piano-expanded .speed select {
-    width: 60px;
-    padding-inline: 0 13px;
-    background-position: right 1px center;
-  }
-  .piano-expanded .song-navigation button {
-    width: 30px;
-  }
-  .piano-expanded .fullscreen-song-heading {
-    min-width: 76px;
   }
 }
 @media (max-width: 759px) {

@@ -153,11 +153,9 @@ Click a note to jump to it, or drag the purple cursor anywhere on the score.
 Hold at either edge of an engraved row for half a second to move to the
 previous or next row. Playback resumes on release if it was running.
 An active passage loop keeps seeking inside its bounds. The focused
-score also supports Shift+arrow for a bar and Home/End. Left/Right arrow keys
-select the previous/next song in the current book and start playback,
-as do the Previous/Next buttons in full screen. Mode,
-restart, playback, speed, time and full-screen controls share the row above the
-score.
+score also supports Shift+arrow for a bar and Home/End. When the practice
+area has focus, the left and right arrow keys switch songs within the current
+book and start playback. This also works in full screen.
 On a phone, **Resume practice** above the calendar starts the current song. Expand the keyboard help near the top to find computer shortcuts.
 Play brings the score and piano into view. The starting hand guide stays just above them.
 **Appearance** starts on System and follows your device. Choose Light or Dark to override it on this browser. You can change it on the sign-in screen, in the header, or in full screen without restarting practice.
