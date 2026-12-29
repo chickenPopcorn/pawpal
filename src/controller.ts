@@ -15,6 +15,7 @@ import {
   type Hand,
 } from "./song";
 import { createBeatClock } from "./timeline";
+import { createHumanTouch, type Playback } from "./humanTouch";
 import { normalizePianoSound, type PianoVoice } from "./pianoSound";
 import {
   settings,
@@ -75,6 +76,26 @@ export class Studio {
   // Only selectedNotes can become scoring targets or drive the hand guide.
   private selectedNotes: Song["notes"] = [];
   private playbackNotes: readonly Note[] = NO_NOTES;
+  /**
+   * What the current run sounds: playbackNotes, with a human touch where the
+   * mode takes one. The score, the waterfall, Wait gates and scoring never
+   * read it.
+   */
+  private playback: Playback = { notes: NO_NOTES, pedals: NO_PEDALS };
+  /** The human touch for `song`, worked out when it first plays. */
+  private touch: {
+    song: Song;
+    duet: readonly Note[];
+    play: ReturnType<typeof createHumanTouch>;
+  } | null = null;
+  /** Where the current pass began: a play position or loop start. */
+  private passFrom = 0;
+  /** The notes of `playback` that a pass from `from` sounds, for each tick. */
+  private passNotes: {
+    playback: Playback;
+    from: number;
+    notes: readonly Note[];
+  } | null = null;
   accompanimentHand: "left" | "right" | null = null;
   scoringEpoch = 0;
   // Where the current loop pass began. Earlier presses in this scoring
@@ -342,6 +363,32 @@ export class Studio {
     }
     this.selectedNotes = selected;
     this.playbackNotes = playback.concat(this.duetNotes);
+  }
+  /**
+   * What a run over `passage` sounds at the current speed. Listen plays with
+   * the full human touch, on the written beat while the metronome clicks. In
+   * Rhythm, which scores against the written timing, the other hand and the
+   * teacher only vary in loudness. Wait for me plays as written.
+   */
+  private perform(passage: [number, number] | null): Playback {
+    const { mode, click } = this.settings;
+    if (mode !== "wait") {
+      const duet = this.duetNotes;
+      if (this.touch?.song !== this.song || this.touch.duet !== duet)
+        this.touch = {
+          song: this.song,
+          duet,
+          play: createHumanTouch(this.song, duet),
+        };
+      if (this.touch.play)
+        return this.touch.play(this.playbackNotes, {
+          timing: mode === "listen" && !click,
+          pedal: mode === "listen",
+          speed: this.transport.speed,
+          passage,
+        });
+    }
+    return { notes: this.playbackNotes, pedals: this.pedals };
   }
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -677,7 +724,7 @@ export class Studio {
         anchor: now,
       };
     this.transport.setSpeed(speed, now);
-    this.audio.setPlaybackSpeed(this.transport.speed);
+    if (this.playing) this.followSpeed();
     this.settings.speed = speed;
     // Sounding notes ring on; only notes that have not started change speed.
     if (this.transport.playing) {
@@ -783,7 +830,7 @@ export class Studio {
       );
     this.transport.seek(position, this.audio.now());
     this.position = this.transport.at(this.audio.now());
-    this.clickFrom = this.position;
+    this.clickFrom = this.passFrom = this.position;
     this.restartScoring();
     this.notice = "";
     // A score drag commits progress once, on release.
@@ -871,10 +918,9 @@ export class Studio {
       const p = replay?.[0] ?? this.position;
       // A MIDI output plays it all, so the laptop prepares nothing.
       const routed = this.midi.player.connected,
-        played = this.inPassage(
-          this.playbackNotes,
-          replay ?? this.transport.loop,
-        ),
+        passage = replay ?? this.transport.loop,
+        playback = this.perform(passage),
+        played = this.inPassage(playback.notes, passage),
         laptop = routed ? NO_NOTES : played;
       // Wait for me holds notes for as long as the student takes.
       const speed =
@@ -886,7 +932,7 @@ export class Studio {
       // unavailable. The metronome still clicks on the laptop, if it can.
       let clickable = true;
       if (!routed)
-        await this.prepareAudio(laptop, generation, this.pedals, speed);
+        await this.prepareAudio(laptop, generation, playback.pedals, speed);
       else if (this.clicking)
         await this.audio.unlock().catch(() => {
           // The music plays on the piano at once, without a silent count-in.
@@ -912,9 +958,11 @@ export class Studio {
         (this.position < this.loopStart || this.position >= this.loopEnd)
       )
         this.seek(this.loopStart);
-      this.audio.setPlaybackNotes(laptop, this.pedals, speed);
+      this.playback = playback;
+      this.passFrom = this.position;
+      this.audio.setPlaybackNotes(laptop, playback.pedals, speed);
       // The speed can change while the recordings load.
-      this.audio.setPlaybackSpeed(this.transport.speed);
+      this.followSpeed();
       const now = this.audio.now();
       if (this.clicking && clickable) {
         // A bar's count-in first. tick() starts playback where it ends.
@@ -941,6 +989,21 @@ export class Studio {
     } finally {
       if (generation === this.playGeneration) this.playbackPending = false;
     }
+  }
+  /** Play on at the transport's speed, with a human touch timed for it. */
+  private followSpeed() {
+    const { speed, loop } = this.transport,
+      { touch } = this.playback;
+    if (!touch || touch.speed === speed) {
+      this.audio.setPlaybackSpeed(speed);
+      return;
+    }
+    this.playback = this.perform(loop);
+    const { notes, pedals } = this.playback;
+    this.audio.setPlaybackSpeed(speed, {
+      notes: this.inPassage(notes, loop),
+      pedals,
+    });
   }
   syncLoop() {
     if (this.loopEnabled && this.loopEnd > this.loopStart + 0.1)
@@ -1020,7 +1083,7 @@ export class Studio {
         // records the first Wait hold at its true arrival time.
         this.transport.seek(this.loopStart, this.passEpoch);
         this.position = this.transport.update(now, this.waitGate);
-        this.clickFrom = this.loopStart;
+        this.clickFrom = this.passFrom = this.loopStart;
       }
       // Sustain the accompaniment while the learner is at a Wait gate.
       if (this.transport.held && !held && this.playbackNotes.length)
@@ -1080,15 +1143,35 @@ export class Studio {
       this.emit();
     }
   }
+  /**
+   * The notes to sound in a pass that begins at `from`. The added pedal holds
+   * notes past their written end: one that ended before the pass stays out,
+   * or it would be struck again where the pass begins.
+   */
+  private passFor(from: number) {
+    const { playback } = this,
+      ends = playback.touch?.writtenEnds;
+    if (!ends) return playback.notes;
+    if (this.passNotes?.playback !== playback || this.passNotes.from !== from)
+      this.passNotes = {
+        playback,
+        from,
+        notes: playback.notes.filter((note) => ends.get(note.id)! > from),
+      };
+    return this.passNotes.notes;
+  }
   // Never schedule a simultaneous accompaniment attack ahead of the learner.
   private beforeGate(gate: number | undefined) {
+    const notes = this.passFor(this.passFrom);
     return gate === undefined
-      ? this.playbackNotes
-      : this.playbackNotes.filter((note) => note.start < gate - 0.001);
+      ? notes
+      : notes.filter((note) => note.start < gate - 0.001);
   }
   private scheduleAudio() {
     const notes = this.beforeGate(this.waitGate);
     if (this.midi.player.connected) {
+      // A piano's own pedal would hold every note and blur close ones, so
+      // it gets the added pedal as longer notes, and only a song's own CC64.
       this.midi.player.schedule(
         notes,
         this.position,
@@ -1104,8 +1187,13 @@ export class Studio {
         this.settings.mode === "wait" && this.transport.loop
           ? this.practice.groups[0]?.start
           : undefined,
-      next = first === undefined ? notes : this.beforeGate(first);
-    this.audio.schedule(notes, this.transport, this.pedals, next);
+      next =
+        first !== undefined
+          ? this.beforeGate(first)
+          : this.transport.loop
+            ? this.passFor(this.loopStart)
+            : notes;
+    this.audio.schedule(notes, this.transport, this.playback.pedals, next);
   }
   receive(data: Uint8Array, timestamp: number, lost = false) {
     // System real-time messages (clock, active sensing) can arrive dozens of

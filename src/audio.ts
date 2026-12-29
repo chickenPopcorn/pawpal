@@ -668,10 +668,16 @@ export class PianoAudio {
    * Playback changed speed. Slower notes can last longer than the recordings
    * cut for them, so load longer ones while it plays on. Until one arrives, or
    * if it cannot, its notes are damped before the cut (see Voice.releaseBy).
+   * `retimed` is the same passage, if its notes moved for the new speed.
    */
-  setPlaybackSpeed(speed: number) {
+  setPlaybackSpeed(
+    speed: number,
+    retimed?: { notes: readonly Note[]; pedals: readonly PedalSpan[] },
+  ) {
     const { playback, context } = this;
-    if (!playback || !context || speed >= playback.speed) return;
+    if (!playback) return;
+    Object.assign(playback, retimed);
+    if (!context || speed >= playback.speed) return;
     playback.speed = speed;
     playback.longer?.abort();
     playback.longer = new AbortController();

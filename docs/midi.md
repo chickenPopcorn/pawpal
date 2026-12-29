@@ -43,7 +43,9 @@ Disable any MIDI-thru/loopback routing that returns outgoing notes as input. A
 repeated note that overlaps the one before it is played again, as written.
 Each note ends where its sound ends on the laptop; the pedal adds the piano's
 own resonance, and since it shares your channel it also holds notes you play
-while it is down. On-screen keys and computer shortcuts sound for as long as
+while it is down. The pedal that Listen adds itself (see
+[Human touch](usage.md#human-touch)) is therefore not sent: its notes are held
+longer instead. On-screen keys and computer shortcuts sound for as long as
 they are held, and come up when the window loses focus. The app sends note-offs
 for its own sounding notes and lifts its pedal on pause, seek, loop restart,
 song/output changes and closing the studio, and closes an output it stops

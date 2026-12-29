@@ -89,6 +89,25 @@ in headless Chromium, the decoded recordings of Summer fell from 298 to 72 MiB
 and those of River Flows in You from 233 to 66 MiB. The browser's memory rose by
 115 rather than 346 MiB, and by 111 rather than 274 MiB.
 
+Human touch tests cover the notes, pitches and written order of whole songs at
+20%, 100% and 140% speed, a song object that stays unchanged, shifts that last
+as long at any speed, passages that keep their own notes and no others, a key
+shared by two parts, staccato notes, rests, neighbouring keys under the pedal,
+lead-ins, and meter and tempo changes. Controller tests check that Wait for me
+plays exactly as written, that Rhythm and Listen with the metronome keep the
+written onsets, that starting or looping mid-song does not strike notes that
+have ended, and that a USB piano gets longer notes rather than CC64.
+
+On December 29, 2026 all 89 library songs were also played through the studio
+in headless Chromium on an offline clock: in Listen at 20% (the longest three
+only loaded), 100% and 140% speed, looping a passage, and with Duet on. Of
+29,667 notes, none was missing, added, struck twice or cut off by the voice
+limit. Onsets were at most 77 ms early and 50 ms late. The touch uses more of
+the recorded layers, so a song's first Listen downloads more: 239 rather than
+95 MB for Summer, 204 rather than 76 MB for River Flows in You and 23 rather
+than 11 MB for Ode to Joy. Decoded, they take 175, 190 and 21 MiB, and at 20%
+speed at most 425 MiB, within the 512 MiB limit.
+
 The sound tests cover preference migration and validation, live updates without
 restarting playback or cancelling sample preparation, one shared sound bus,
 deterministic sample-rate-aware stereo room responses, post-mix peak protection,
