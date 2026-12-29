@@ -255,6 +255,18 @@ function useActiveIndicator(
 }
 const setSpeed = (speed: number) => studio.speed(speed);
 
+const modes = {
+  listen: {
+    label: "Listen",
+    icon: "M3 14v-2a9 9 0 0 1 18 0v2M3 14a2 2 0 0 1 2-2h2v8H5a2 2 0 0 1-2-2zM21 14a2 2 0 0 0-2-2h-2v8h2a2 2 0 0 0 2-2z",
+  },
+  wait: {
+    label: "Wait for me",
+    icon: "M5.5 13V6a1.6 1.6 0 0 1 3.2 0v5-7a1.6 1.6 0 0 1 3.2 0v7-6a1.6 1.6 0 0 1 3.2 0v6-3.5a1.6 1.6 0 0 1 3.2 0v7a7 7 0 0 1-7 7c-2.6 0-4.3-1.1-5.8-3.3L2 13.6a1.65 1.65 0 0 1 2.4-2.2L6 13",
+  },
+  rhythm: { label: "Rhythm", icon: "M2 12h4l3-9 5 18 3-9h5" },
+} as const;
+
 const PracticeControls = memo(function PracticeControls({
   mode,
   left,
@@ -291,14 +303,26 @@ const PracticeControls = memo(function PracticeControls({
         {(["listen", "wait", "rhythm"] as const).map((option) => (
           <button
             key={option}
+            title={modes[option].label}
+            aria-label={modes[option].label}
             aria-pressed={mode === option}
             onClick={() => studio.mode(option)}
           >
-            {option === "wait"
-              ? "Wait for me"
-              : option === "listen"
-                ? "Listen"
-                : "Rhythm"}
+            <svg
+              className="mode-icon"
+              aria-hidden="true"
+              width="19"
+              height="19"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d={modes[option].icon} />
+            </svg>
+            <span className="mode-label">{modes[option].label}</span>
           </button>
         ))}
       </div>
@@ -306,14 +330,22 @@ const PracticeControls = memo(function PracticeControls({
         {(["left", "right"] as const).map((hand) => (
           <button
             key={hand}
+            title={hand === "left" ? "Left hand" : "Right hand"}
+            aria-label={hand === "left" ? "Left" : "Right"}
             aria-pressed={hand === "left" ? left : right}
             onClick={() => studio.hand(hand)}
           >
             <span className={`swatch ${hand}`} />
-            {hand === "left" ? "Left" : "Right"}
+            <span className="hand-label">
+              {hand === "left" ? "Left" : "Right"}
+            </span>
+            <span className="hand-short" aria-hidden="true">
+              {hand === "left" ? "L" : "R"}
+            </span>
           </button>
         ))}
         <button
+          aria-label="Duet"
           aria-pressed={duet && hasDuet}
           disabled={!hasDuet}
           title={
@@ -324,7 +356,21 @@ const PracticeControls = memo(function PracticeControls({
           onClick={() => studio.duet()}
         >
           <span className="swatch duet" />
-          Duet
+          <span className="hand-label">Duet</span>
+          <svg
+            className="hand-short"
+            width="16"
+            height="16"
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          >
+            <circle cx="8" cy="8" r="3.5" />
+            <path d="M1.5 20a6.5 6.5 0 0 1 13 0M15 5a3.5 3.5 0 0 1 0 7m2.5 2a6 6 0 0 1 5 6" />
+          </svg>
         </button>
       </div>
     </div>
@@ -713,19 +759,14 @@ export function App({
     scoreOnly || page ? studio.subscribe : subscribeFrame,
     studio.snapshot,
   );
-  const [optionsOpen, setOptionsOpen] = useState(false);
   const stage = fullscreen.stage;
   const chooseView = useCallback(
     (next: FocusView) => {
       setView(next);
-      setOptionsOpen(false);
       if (stage.current) stage.current.scrollTop = 0;
     },
     [stage],
   );
-  useEffect(() => {
-    if (!expanded) setOptionsOpen(false);
-  }, [expanded]);
   const chooseSong = useCallback(
     (song: Song) => {
       if (
@@ -912,6 +953,50 @@ export function App({
           recent.pitch,
         )
       : undefined;
+  const playButton = (
+    <button
+      className="play"
+      aria-label={busy ? "Loading…" : playing ? "Pause" : "Play"}
+      disabled={busy || studio.outputChanging}
+      aria-busy={busy || studio.outputChanging}
+      title={playing ? "Pause (Space)" : "Play (Space)"}
+      aria-keyshortcuts="Space"
+      onClick={() => void toggle()}
+    >
+      {!busy && (
+        <svg
+          aria-hidden="true"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="currentColor"
+        >
+          <path
+            d={
+              playing
+                ? "M5 4h5v16H5zm9 0h5v16h-5z"
+                : "M6 3.9a1.1 1.1 0 0 1 1.7-.93l13 8.1a1.1 1.1 0 0 1 0 1.86l-13 8.1A1.1 1.1 0 0 1 6 20.1z"
+            }
+          />
+        </svg>
+      )}
+      <span className="play-label">
+        {busy ? "Loading…" : playing ? "Pause" : "Play"}
+      </span>
+    </button>
+  );
+  const playbackStatus = (
+    <div
+      className="playback-status"
+      role="group"
+      aria-label="Speed and position"
+    >
+      <PlaybackSpeed speed={s.speed} onChange={setSpeed} />
+      <span className="time">
+        {stamp(studio.position)} / {stamp(studio.song.duration)}
+      </span>
+    </div>
+  );
   const today = useLocalDay(practiceDay);
   // Totals change at most once a second, when a day gains a whole second.
   const practiceRevision = studio.practiceLog.revision;
@@ -1239,155 +1324,149 @@ export function App({
                   tabIndex={-1}
                 >
                   <div
-                    className={`practice-toolbar${optionsOpen ? " options-open" : ""}`}
+                    className="practice-toolbar"
                     aria-label="Practice controls"
                   >
-                    {fullscreen.expanded && (
-                      <div
-                        className="fullscreen-song-heading"
-                        title={studio.song.title}
-                      >
-                        <strong className="fullscreen-song-title">
-                          {studio.song.title}
-                        </strong>
-                        <div className="fullscreen-book">
-                          {book.title} · {songIndex + 1} of {bookSongs.length}
-                        </div>
-                      </div>
-                    )}
-                    {expanded && (
-                      <FullscreenViews view={view} onChange={chooseView} />
-                    )}
-                    {expanded && (
-                      <button
-                        className="more-practice"
-                        aria-expanded={optionsOpen}
-                        onClick={() => setOptionsOpen((open) => !open)}
-                      >
-                        {optionsOpen ? "Less" : "More"}
-                      </button>
-                    )}
-                    {expanded && <Appearance />}
-                    <PracticeControls
-                      mode={s.mode}
-                      left={s.left}
-                      right={s.right}
-                      duet={s.duet}
-                      hasDuet={!!studio.song.duet}
-                    />
-                    <div
-                      className="transport-buttons"
-                      role="group"
-                      aria-label="Playback"
-                    >
-                      <button
-                        className="square"
-                        aria-label="Restart passage"
-                        title="Restart passage"
-                        onClick={() => studio.seek(0)}
-                      >
-                        <svg
-                          width="18"
-                          height="18"
-                          viewBox="0 0 24 24"
-                          aria-hidden="true"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
+                    <div className="toolbar-strip">
+                      {fullscreen.expanded && (
+                        <div
+                          className="fullscreen-song-heading"
+                          title={studio.song.title}
                         >
-                          <path d="M3 4v6h6M3.5 10a9 9 0 1 1 1.8 8" />
-                        </svg>
-                      </button>
-                      <button
-                        className="play"
-                        disabled={busy || studio.outputChanging}
-                        aria-busy={busy || studio.outputChanging}
-                        title={playing ? "Pause (Space)" : "Play (Space)"}
-                        aria-keyshortcuts="Space"
-                        onClick={() => void toggle()}
+                          <strong className="fullscreen-song-title">
+                            {studio.song.title}
+                          </strong>
+                          <div className="fullscreen-book">
+                            {book.title} · {songIndex + 1} of {bookSongs.length}
+                          </div>
+                        </div>
+                      )}
+                      {expanded && (
+                        <FullscreenViews view={view} onChange={chooseView} />
+                      )}
+                      <PracticeControls
+                        mode={s.mode}
+                        left={s.left}
+                        right={s.right}
+                        duet={s.duet}
+                        hasDuet={!!studio.song.duet}
+                      />
+                      <div
+                        className="transport-buttons"
+                        role="group"
+                        aria-label="Playback"
                       >
-                        {!busy && (
+                        <button
+                          className="square"
+                          aria-label="Restart passage"
+                          title="Restart passage"
+                          onClick={() => studio.seek(0)}
+                        >
                           <svg
+                            width="18"
+                            height="18"
+                            viewBox="0 0 24 24"
                             aria-hidden="true"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M3 4v6h6M3.5 10a9 9 0 1 1 1.8 8" />
+                          </svg>
+                        </button>
+                        {!expanded && playButton}
+                        <button
+                          className="square"
+                          aria-label="Loop passage"
+                          title="Loop passage"
+                          aria-pressed={studio.loopEnabled}
+                          onClick={() => studio.loop(!studio.loopEnabled)}
+                        >
+                          <svg
+                            width="18"
+                            height="18"
+                            viewBox="0 0 24 24"
+                            aria-hidden="true"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="m15 2 4 4-4 4M19 6H7a4 4 0 0 0-4 4v2m6 10-4-4 4-4m-4 4h12a4 4 0 0 0 4-4v-2" />
+                          </svg>
+                        </button>
+                        <button
+                          className="square metronome"
+                          aria-label="Metronome"
+                          title={
+                            s.mode === "wait"
+                              ? "No metronome in Wait for me: the music waits for you"
+                              : "Metronome: a click on every beat, after a bar's count-in"
+                          }
+                          aria-pressed={studio.clicking}
+                          disabled={s.mode === "wait"}
+                          onClick={() => studio.click()}
+                        >
+                          <svg
+                            viewBox="0 0 16 16"
                             width="16"
                             height="16"
-                            viewBox="0 0 24 24"
-                            fill="currentColor"
+                            aria-hidden="true"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
                           >
-                            <path
-                              d={
-                                playing
-                                  ? "M5 4h5v16H5zm9 0h5v16h-5z"
-                                  : "M6 3.9a1.1 1.1 0 0 1 1.7-.93l13 8.1a1.1 1.1 0 0 1 0 1.86l-13 8.1A1.1 1.1 0 0 1 6 20.1z"
-                              }
-                            />
+                            <path d="M5.5 1.75h5l2.75 12.5H2.75z" />
+                            <path d="M8 11.25l3.75-6.5" />
                           </svg>
-                        )}
-                        {busy ? "Loading…" : playing ? "Pause" : "Play"}
-                      </button>
-                      <button
-                        className="square"
-                        aria-label="Loop passage"
-                        title="Loop passage"
-                        aria-pressed={studio.loopEnabled}
-                        onClick={() => studio.loop(!studio.loopEnabled)}
-                      >
-                        <svg
-                          width="18"
-                          height="18"
-                          viewBox="0 0 24 24"
-                          aria-hidden="true"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
+                        </button>
+                      </div>
+                      {expanded && playbackStatus}
+                      {fullscreen.expanded && (
+                        <div
+                          className="song-navigation"
+                          role="group"
+                          aria-label="Book navigation"
                         >
-                          <path d="m15 2 4 4-4 4M19 6H7a4 4 0 0 0-4 4v2m6 10-4-4 4-4m-4 4h12a4 4 0 0 0 4-4v-2" />
-                        </svg>
-                      </button>
-                      <button
-                        className="square metronome"
-                        aria-label="Metronome"
-                        title={
-                          s.mode === "wait"
-                            ? "No metronome in Wait for me: the music waits for you"
-                            : "Metronome: a click on every beat, after a bar's count-in"
-                        }
-                        aria-pressed={studio.clicking}
-                        disabled={s.mode === "wait"}
-                        onClick={() => studio.click()}
-                      >
-                        <svg
-                          viewBox="0 0 16 16"
-                          width="16"
-                          height="16"
-                          aria-hidden="true"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M5.5 1.75h5l2.75 12.5H2.75z" />
-                          <path d="M8 11.25l3.75-6.5" />
-                        </svg>
-                      </button>
+                          <button
+                            aria-label="Previous song"
+                            aria-keyshortcuts="ArrowLeft"
+                            title={
+                              previousSong
+                                ? `Previous: ${previousSong.title} (Left arrow)`
+                                : "First song in this book"
+                            }
+                            disabled={!previousSong || busy}
+                            onClick={() => void navigateSong(previousSong)}
+                          >
+                            <span aria-hidden="true">←</span>
+                            <span className="nav-label-text">Previous</span>
+                          </button>
+                          <button
+                            aria-label="Next song"
+                            aria-keyshortcuts="ArrowRight"
+                            title={
+                              nextSong
+                                ? `Next: ${nextSong.title} (Right arrow)`
+                                : "Last song in this book"
+                            }
+                            disabled={!nextSong || busy}
+                            onClick={() => void navigateSong(nextSong)}
+                          >
+                            <span className="nav-label-text">Next</span>
+                            <span aria-hidden="true">→</span>
+                          </button>
+                        </div>
+                      )}
+                      {expanded && <Appearance />}
                     </div>
                     <div className="playback-cluster">
-                      <div
-                        className="playback-status"
-                        role="group"
-                        aria-label="Speed and position"
-                      >
-                        <PlaybackSpeed speed={s.speed} onChange={setSpeed} />
-                        <span className="time">
-                          {stamp(studio.position)} /{" "}
-                          {stamp(studio.song.duration)}
-                        </span>
-                      </div>
+                      {expanded ? playButton : playbackStatus}
                       <button
                         className="fullscreen-toggle"
                         aria-label={
@@ -1439,40 +1518,6 @@ export function App({
                         )}
                       </button>
                     </div>
-                    {fullscreen.expanded && (
-                      <div
-                        className="song-navigation"
-                        role="group"
-                        aria-label="Book navigation"
-                      >
-                        <button
-                          aria-label="Previous song"
-                          aria-keyshortcuts="ArrowLeft"
-                          title={
-                            previousSong
-                              ? `Previous: ${previousSong.title} (Left arrow)`
-                              : "First song in this book"
-                          }
-                          disabled={!previousSong || busy}
-                          onClick={() => void navigateSong(previousSong)}
-                        >
-                          <span aria-hidden="true">←</span> Previous
-                        </button>
-                        <button
-                          aria-label="Next song"
-                          aria-keyshortcuts="ArrowRight"
-                          title={
-                            nextSong
-                              ? `Next: ${nextSong.title} (Right arrow)`
-                              : "Last song in this book"
-                          }
-                          disabled={!nextSong || busy}
-                          onClick={() => void navigateSong(nextSong)}
-                        >
-                          Next <span aria-hidden="true">→</span>
-                        </button>
-                      </div>
-                    )}
                   </div>
                   {stageNotice && (
                     <div className="piano-notice" role="status">

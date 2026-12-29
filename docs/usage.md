@@ -168,8 +168,10 @@ and Rhythm, you can play the compact keyboard below the score. Switch back to
 Waterfall for the falling notes and optional 3D hands.
 
 Both views share the same position, speed, hand selection and loop. Drag the
-bottom slider to seek within the song or active loop. **More** opens the other
-practice controls. Exit returns to the studio with both views together. Opening
+bottom slider to seek within the song or active loop. The toolbar uses icons
+as space gets tighter. On phones, swipe the toolbar sideways to reach the
+other controls. Play, Pause and Exit stay in view. Exit returns to the
+studio with both views together. Opening
 full screen again uses the last view you chose until you reload the page.
 
 Enter opens full screen and starts playback. It also resumes a paused

@@ -54,14 +54,18 @@ for (const activation of ["Enter", "Space"]) {
         [320, 568],
       ]) {
         await page.setViewportSize({ width, height });
-        for (const open of [false, true]) {
-          if (open) await page.locator(".more-practice").click();
-          await page
-            .locator("[data-testid=waterfall]")
-            .evaluate((e) => e.scrollIntoView({ block: "end" }));
+        await page
+          .getByTestId("waterfall")
+          .evaluate((e) => e.scrollIntoView({ block: "end" }));
+        const strip = page.locator(".toolbar-strip");
+        for (const end of [false, true]) {
+          await strip.evaluate(
+            (element, toEnd) =>
+              (element.scrollLeft = toEnd ? element.scrollWidth : 0),
+            end,
+          );
           for (const button of [exit, page.locator(".play")])
             await expect(button).toBeInViewport({ ratio: 1 });
-          if (open) await page.locator(".more-practice").click();
         }
       }
       await exit.focus();
@@ -283,4 +287,76 @@ test("the score keyboard grows with the available space and keeps its black-key 
       await expect(el).toBeInViewport({ ratio: 1 });
     }
   }
+});
+
+test("fullscreen fits the practice controls on one line and keeps icons accessible", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(Element.prototype, "requestFullscreen", {
+      value: undefined,
+    }),
+  );
+  await page.goto("/");
+  await page.locator(".fullscreen-toggle").click();
+  const toolbar = page.locator(".piano-expanded .practice-toolbar");
+  const strip = toolbar.locator(".toolbar-strip");
+  const play = toolbar.locator(".play");
+  await expect(play).toHaveText("Pause");
+  await play.click();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(
+    toolbar.getByRole("button", { name: /^(More|Less)$/ }),
+  ).toHaveCount(0);
+  const mode = toolbar.getByRole("button", { name: "Rhythm" });
+  const sheet = toolbar.getByRole("radio", { name: "Sheet music" });
+  const exit = toolbar.getByRole("button", { name: "Exit full screen" });
+  for (const width of [
+    2560, 1890, 1700, 1480, 1440, 1366, 1300, 1280, 1190, 1070, 1024, 920, 844,
+    768, 390, 320,
+  ]) {
+    await page.setViewportSize({ width, height: width === 844 ? 390 : 768 });
+    const layout = await toolbar.evaluate((el) => {
+      const strip = el.querySelector(".toolbar-strip")!;
+      const mid = Array.from(el.querySelectorAll("button, select, label"))
+        .filter((x) => x.getClientRects().length > 0)
+        .map((x) => {
+          const r = x.getBoundingClientRect();
+          return r.y + r.height / 2;
+        });
+      return {
+        rows: Math.max(...mid) - Math.min(...mid),
+        scroll: strip.scrollWidth - strip.clientWidth,
+        pageOverflow: el.scrollWidth - el.clientWidth,
+      };
+    });
+    expect(layout.rows, "alignment at " + width).toBeLessThan(3);
+    expect(
+      layout.pageOverflow,
+      "page overflow at " + width,
+    ).toBeLessThanOrEqual(1);
+    if (width >= 768)
+      expect(layout.scroll, "toolbar overflow at " + width).toBeLessThanOrEqual(
+        1,
+      );
+    await expect(mode).toBeVisible();
+    await expect(sheet).toBeVisible();
+    await expect(play).toBeInViewport({ ratio: 1 });
+    await expect(exit).toBeInViewport({ ratio: 1 });
+    if (width === 2560)
+      await expect(toolbar.locator(".mode-label").first()).toBeVisible();
+    if (width <= 1024)
+      await expect(toolbar.locator(".mode-icon").first()).toBeVisible();
+  }
+  await sheet.click();
+  await expect(sheet).toBeChecked();
+  await mode.click();
+  await expect(mode).toHaveAttribute("aria-pressed", "true");
+  const theme = toolbar.getByRole("combobox", { name: "Appearance" });
+  await theme.focus();
+  await expect(theme).toBeInViewport({ ratio: 1 });
+  expect(await strip.evaluate((e) => e.scrollLeft)).toBeGreaterThan(0);
+  await expect(play).toBeInViewport({ ratio: 1 });
+  await exit.click();
+  await expect(page.locator(".fullscreen-toggle")).toBeFocused();
 });

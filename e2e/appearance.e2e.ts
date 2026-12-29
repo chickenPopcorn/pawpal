@@ -59,7 +59,6 @@ test("speed steps, direct choices and appearance work during full screen practic
   await speed.selectOption("80");
   await page.locator(".fullscreen-toggle").click();
   await expect(page.locator(".play")).toContainText("Pause");
-  await page.locator(".more-practice").click();
   await faster.focus();
   await faster.press("Space");
   await expect(speed).toHaveValue("85");
