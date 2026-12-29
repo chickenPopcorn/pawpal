@@ -331,3 +331,39 @@ test("single-hand practice sounds the other part while waiting only for the sele
   );
   await expect(play).toHaveText("Play");
 });
+
+test("the piano's recordings download once, then stay in the browser", async ({
+  page,
+}) => {
+  // Routing turns off the browser's own cache, which forgets the recordings
+  // each time the site is published.
+  const downloads: string[] = [];
+  let offline = false;
+  await page.route("**/audio/**", (route) => {
+    downloads.push(new URL(route.request().url()).pathname);
+    return offline ? route.abort() : route.continue();
+  });
+  const listen = async () => {
+    await page.goto("/");
+    await expect(songTitle(page)).toHaveText(/Dancing Raindrops/);
+    await mode(page, "Listen").click();
+    await page.locator(".play").click();
+    await expect(page.locator(".play")).toHaveText("Pause");
+  };
+  await listen();
+  const first = downloads.length;
+  expect(first).toBeGreaterThan(0);
+  expect(new Set(downloads).size).toBe(first);
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const [name] = await caches.keys();
+        return (await (await caches.open(name)).keys()).length;
+      }),
+    )
+    .toBe(first);
+
+  offline = true;
+  await listen();
+  expect(downloads).toHaveLength(first);
+});

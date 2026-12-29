@@ -13,9 +13,9 @@ Licensed under [Creative Commons Attribution 3.0 Unported](https://creativecommo
 The [license and adaptation notes](./LICENSE.md) and
 [original README](./source/README-upstream.txt) are included with the app.
 
-This browser version uses all sixteen original playing-intensity layers. It
-preserves the original lossless, 24-bit stereo FLAC files, their
-tuning, and the recommended live preset's per-key mapping. It also includes the
+This browser version uses all sixteen original playing-intensity layers. Its
+stereo FLAC files are the original 24-bit recordings rounded to 16 bits, with
+their tuning and the recommended live preset's per-key mapping. It also includes the
 preset's optional voices: sampled release (string harmonics as a damper
 falls), key release noise, pedal noise, and pseudo pedal resonance. Each can be
 turned off under **Piano sound**.

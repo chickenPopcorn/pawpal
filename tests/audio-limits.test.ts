@@ -41,6 +41,8 @@ const sizedBuffer = (bytes: number): AudioBuffer =>
 const sound = (pitch: number, velocity = 0.8) => ({ pitch, velocity });
 const fileFor = (pitch: number, velocity = 0.8) =>
   selectPianoRegion(pitch, velocity)!.file;
+const recordingUrl = (file: string) =>
+  `/audio/accurate-salamander/${file}?v=${pianoInstrument.revision}`;
 const cachedBytes = (audio: PianoAudio) =>
   [...audio.samples.values()].reduce(
     (sum, sample) => sum + sample.length * sample.numberOfChannels * 4,
@@ -753,9 +755,7 @@ describe("piano sample loading", () => {
       [fileFor(60, 0.4), fileFor(60), fileFor(63)].sort(),
     );
     expect(fetcher.mock.calls.map(([url]) => url).sort()).toEqual(
-      [fileFor(60, 0.4), fileFor(60), fileFor(63)]
-        .map((file) => `/audio/accurate-salamander/${file}`)
-        .sort(),
+      [fileFor(60, 0.4), fileFor(60), fileFor(63)].map(recordingUrl).sort(),
     );
     expect(context.decodeAudioData).toHaveBeenCalledTimes(3);
     await audio.unlock();
@@ -789,7 +789,7 @@ describe("piano sample loading", () => {
         finishDecode = resolve;
       });
       const fetcher = vi.fn(async (url: string) =>
-        phase === "download" && url.endsWith(oldFile)
+        phase === "download" && url === recordingUrl(oldFile)
           ? oldDownload
           : response(),
       );
@@ -981,6 +981,42 @@ describe("piano sample loading", () => {
       expect(audio.error).toBe("");
     },
   );
+
+  it("keeps recordings that decode for the next visit, and drops a kept one that does not", async () => {
+    const files = new Map<string, Response>();
+    const cache = {
+      match: async (url: string) => files.get(url)?.clone(),
+      put: async (url: string, value: Response) => void files.set(url, value),
+      delete: async (url: string) => files.delete(url),
+    };
+    vi.stubGlobal("caches", {
+      keys: async () => [],
+      open: async () => cache,
+    });
+    const fetcher = vi.fn(async () => new Response(new ArrayBuffer(8)));
+    vi.stubGlobal("fetch", fetcher);
+    const url = recordingUrl(fileFor(60));
+    const visit = async (decodes = true) => {
+      const { audio, context } = fixture(false);
+      if (!decodes)
+        context.decodeAudioData.mockRejectedValueOnce(
+          new Error("Invalid audio"),
+        );
+      await audio.unlock();
+      await audio.prepare([sound(60)]);
+    };
+    await expect(visit(false)).rejects.toThrow("Invalid audio");
+    expect(files.has(url)).toBe(false);
+    await visit();
+    await vi.waitFor(() => expect(files.has(url)).toBe(true));
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await visit();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await expect(visit(false)).rejects.toThrow("Invalid audio");
+    await vi.waitFor(() => expect(files.has(url)).toBe(false));
+    await visit();
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
 
   it("rejects an oversized passage before downloading and releases its reservations", async () => {
     const { audio } = fixture(false);
@@ -1189,7 +1225,9 @@ describe("piano sample loading", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn((url: string) =>
-        url.endsWith(fileFor(60)) ? pending : Promise.resolve(response()),
+        url === recordingUrl(fileFor(60))
+          ? pending
+          : Promise.resolve(response()),
       ),
     );
     await audio.unlock();
@@ -1708,7 +1746,7 @@ describe("optional piano voice loading", () => {
   it("loads the optional recordings a passage triggers, but none for a preview", async () => {
     const { audio } = fixture(false);
     const fetcher = vi.fn(async (url: string) => {
-      if (url.endsWith("pedalU1.flac")) throw new Error("offline");
+      if (url === recordingUrl("pedalU1.flac")) throw new Error("offline");
       return response();
     });
     vi.stubGlobal("fetch", fetcher);
@@ -1781,7 +1819,7 @@ describe("optional piano voice loading", () => {
     await audio.prepare(notes, undefined, []);
     expect(audio.error).toBe("");
     expect(fetcher).toHaveBeenCalledExactlyOnceWith(
-      `/audio/accurate-salamander/${fileFor(60)}`,
+      recordingUrl(fileFor(60)),
       expect.anything(),
     );
     // Recordings that did not load hold no place: another note still fits.

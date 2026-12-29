@@ -87,9 +87,12 @@ in its redirect allow list (`https://piano.pollos.us/**` and localhost), so
 sign-in from `chickenpopcorn.github.io` needs that origin added in the Supabase
 project's URL configuration first.
 
-The sample bank makes the static output roughly **755 MiB** (about 792 MB),
+The sample bank makes the static output roughly **221 MiB** (about 232 MB),
 within GitHub Pages’
 [1 GB published-site limit](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits).
-Samples load as needed rather than all on page load. Keep the sample credits and
+Samples load as needed rather than all on page load. GitHub Pages gives every
+file a new ETag on each deploy, so the app keeps the recordings in Cache Storage
+itself (`src/recordings.ts`); otherwise each deploy would make every browser
+download them again and use up the 100 GB monthly bandwidth sooner. Keep the sample credits and
 licenses with the site. The public deployment exposes its bundled files. The
 library songs and their MIDI files are public in the `library` bucket.

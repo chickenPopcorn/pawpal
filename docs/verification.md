@@ -37,13 +37,26 @@ library:push` validates every song before uploading; a round trip through
 `library:pull` returned identical files, and adding a song from a MIDI file
 converted, uploaded and later removed it.
 
-The sample bank contains 641 lossless FLACs, about 753 MiB compressed: 480 note
-recordings and 161 for the optional voices (69 release harmonics, 88 key
-release noises and 4 pedal noises, about 30 MiB). The importer fetched them with
-the same ZIP CRC and SHA-256 checks, and the tests verify every hash against the
-recorded source metadata. Runtime loading remains selective, with a 512 MiB
+The sample bank contains 641 16-bit FLACs, about 218 MiB: 480 note recordings
+and 161 for the optional voices (69 release harmonics, 88 key release noises and
+4 pedal noises). The importer checks each 24-bit original against its ZIP CRC
+before converting it, and the tests verify every converted file's SHA-256 and
+header against the recorded metadata. Runtime loading remains selective, with a 512 MiB
 decoded cache limit; a full-bank download is not needed to open the page. The
-CI artifact includes the complete bank, and the built site is about 792 MB.
+CI artifact includes the complete bank, and the built site is about 232 MB.
+
+On December 29, 2026 every 16-bit recording was compared with its 24-bit
+original: all 641 have the same length and rate, with each sample rounded to the
+nearest step. Six songs played through the studio with either bank differed by
+at least 80 dB less than the music. The first Listen of Summer downloads 70
+rather than 239 MB, River Flows in You 60 rather than 204 MB and Ode to Joy 7
+rather than 23 MB.
+
+Tests of the kept recordings cover a later visit that downloads nothing, a
+download that never decoded, a kept copy that no longer decodes, removal of
+earlier revisions but not other caches, a browser without Cache Storage or
+space, and a cancelled load. A browser test plays a song, reloads with every
+recording blocked and plays it again.
 
 The optional voice tests cover the manifest's regions for each voice (key and
 velocity ranges, sample roots, volumes, `rt_decay`, pedal conditions and the
