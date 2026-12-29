@@ -122,21 +122,21 @@ scale. Interface text is Inter; headings and note names use Libre Baskerville
 
 **Parts to reuse**
 
-| Game screen part          | Existing part                                                                                                     |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Workbook in the library   | A section after the class books in `SongLibrary`, with `.library-section` and `.song` rows (one row per page)     |
-| Page header               | `.song-head`: `.kicker` "Music Workbook 3 · Page 9", `h1` with a `.song-title-initial`, `.chip` "Use with page 9" |
-| Keyboard                  | `src/workbookKeyboard.ts`, drawn with `render.ts`'s key helpers: same keys, pressed keys in `--accent`, C labels  |
-| Painted keys              | Filled like heard keys in `render.ts`, with the crayon color instead of a hand color                              |
-| Letters after two misses  | The note-name labels `render.ts` already draws on keys                                                            |
-| Staff cards and areas     | Staff drawing from `src/notation.ts` and `.sheet-*` classes in Bravura                                            |
-| Cards, pictures, legends  | `.panel` (white, `--line` border, `--radius-md`)                                                                  |
-| Prompt line               | `.roll-caption` heading style, like "Your pace. Your next note."                                                  |
-| Hints                     | `--muted` text under the prompt                                                                                   |
-| Left or right hand answer | `BearPaw` (teal `#51b3a5` left, lavender `#a086e9` right), not drawn gloves                                       |
-| Done stamp                | `.practice-stamp.earned` (amber ring, `bearpaws.svg`, tilted) with the date in `--score-font`                     |
-| Celebration               | The calendar's `practice-star-pop` and `practice-spark` animations                                                |
-| Big keyboard view         | `usePianoFullscreen` and the `.piano-expanded` layout                                                             |
+| Game screen part          | Existing part                                                                                                         |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Workbook in the library   | A section after the class books in `SongLibrary`, with `.library-section` and `.song` rows (one row per page)         |
+| Page header               | `.song-head`: `h1` with a `.song-title-initial`, `.piece-book` "Music Workbook 3 · Page 9", `.chip` "Use with page 9" |
+| Keyboard                  | `src/workbookKeyboard.ts`, drawn with `render.ts`'s key helpers: same keys, pressed keys in `--accent`, C labels      |
+| Painted keys              | Filled like heard keys in `render.ts`, with the crayon color instead of a hand color                                  |
+| Letters after two misses  | The note-name labels `render.ts` already draws on keys                                                                |
+| Staff cards and areas     | Staff drawing from `src/notation.ts` and `.sheet-*` classes in Bravura                                                |
+| Cards, pictures, legends  | `.panel` (white, `--line` border, `--radius-md`)                                                                      |
+| Prompt line               | `.roll-caption` heading style, like "Your pace. Your next note."                                                      |
+| Hints                     | `--muted` text under the prompt                                                                                       |
+| Left or right hand answer | `BearPaw` (teal `#51b3a5` left, lavender `#a086e9` right), not drawn gloves                                           |
+| Done stamp                | `.practice-stamp.earned` (amber ring, `bearpaws.svg`, tilted) with the date in `--score-font`                         |
+| Celebration               | The calendar's `practice-star-pop` and `practice-spark` animations                                                    |
+| Big keyboard view         | `usePianoFullscreen` and the `.piano-expanded` layout                                                                 |
 
 **New: crayon colors.** The book names real crayon colors, so the child must
 see "yellow" as yellow. They are `CRAYONS` in `src/workbook.ts`, since the

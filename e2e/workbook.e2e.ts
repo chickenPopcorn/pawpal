@@ -10,7 +10,9 @@ test("a workbook page paints on the piano and gets its stamp", async ({
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     /Bass Clef D/,
   );
-  await expect(page.locator(".kicker")).toHaveText("Music Workbook 3 · Page 9");
+  await expect(page.locator(".workbook-heading .piece-book")).toHaveText(
+    "Music Workbook 3 · Page 9",
+  );
   const hint = page.getByRole("status").filter({ hasText: /./ }).last();
   await expect(page.locator(".workbook-prompt")).toHaveText(
     "Find TREBLE CLEF D",
@@ -112,7 +114,7 @@ test("releasing Back with Shift held goes back one page", async ({ page }) => {
   await page.keyboard.down("Shift");
   await page.keyboard.up("Digit2");
   await page.keyboard.up("Shift");
-  await expect(page.locator(".kicker")).toHaveText(
+  await expect(page.locator(".workbook-heading .piece-book")).toHaveText(
     "Music Workbook 3 · Page 8",
     { timeout: 1500 },
   );
@@ -143,9 +145,13 @@ test.describe("touch workbook", () => {
     await tap(6);
     await expect(page.locator(".workbook-prompt")).toHaveText("Page 9 is done");
     await tap(2);
-    await expect(page.locator(".kicker")).toContainText("Page 10");
+    await expect(page.locator(".workbook-heading .piece-book")).toContainText(
+      "Page 10",
+    );
     await tap(1);
-    await expect(page.locator(".kicker")).toContainText("Page 9");
+    await expect(page.locator(".workbook-heading .piece-book")).toContainText(
+      "Page 9",
+    );
   });
 });
 
@@ -192,7 +198,9 @@ test("find a workbook activity, continue to the next page, and return to the son
   await page.keyboard.press("s");
   await page.keyboard.press("x");
   await page.getByRole("button", { name: /Next page/ }).click();
-  await expect(page.locator(".kicker")).toContainText("Page 10");
+  await expect(page.locator(".workbook-heading .piece-book")).toContainText(
+    "Page 10",
+  );
   await page.keyboard.press("2");
   await page.keyboard.press("s");
   await page.keyboard.press("x");

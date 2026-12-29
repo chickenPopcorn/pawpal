@@ -26,7 +26,7 @@ const blackKeyHeight = (height: number) =>
 /** Smallest finger number drawn on a note bar narrower than its usual label. */
 const MIN_NARROW_LABEL = 9;
 /** Smallest label size; a label that cannot fit at this size is left off. */
-const MIN_LABEL = 7;
+export const MIN_LABEL = 7;
 export const rightColor = palette["right-hand"],
   leftColor = palette["left-hand"],
   /** The teacher duet, drawn faintly behind both hands. */
@@ -72,8 +72,18 @@ export function range(song: Song): [number, number] {
   ranges.set(song, result);
   return result;
 }
-/** One geometry for drawing, camera projection and pointer input. */
-export function waterfallGeometry(height: number, whiteWidth: number) {
+/** The dark ledge below the keys while no hands reach over them. */
+const LEDGE = 10;
+/**
+ * One geometry for drawing, camera projection and pointer input. The 3D hands
+ * need an apron below the keys for their palms; without them that space goes
+ * to the falling notes.
+ */
+export function waterfallGeometry(
+  height: number,
+  whiteWidth: number,
+  hands = true,
+) {
   const keyHeight = Math.min(
     height,
     Math.max(96, Math.min(288, height * 0.36, whiteWidth * 6.25)),
@@ -81,6 +91,7 @@ export function waterfallGeometry(height: number, whiteWidth: number) {
   const apron = Math.min(
     keyHeight * 0.58,
     Math.max(0, (height - keyHeight) * 0.25),
+    hands ? Infinity : LEDGE,
   );
   return {
     keyHeight,
@@ -95,6 +106,7 @@ export function pianoKeyAt(
   y: number,
   height: number,
   waterfallWidth?: number,
+  hands = true,
 ) {
   const keys = keyLayout(...range(song));
   const {
@@ -102,7 +114,7 @@ export function pianoKeyAt(
     blackHeight,
     keyHeight,
   } = waterfallWidth
-    ? waterfallGeometry(height, waterfallWidth * keys[0].width)
+    ? waterfallGeometry(height, waterfallWidth * keys[0].width, hands)
     : {
         fall: height - KEYBOARD_HEIGHT,
         blackHeight: BLACK_KEY_HEIGHT,
@@ -326,7 +338,11 @@ export function draw(
   if (!c) return;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   const keys = keyLayout(...range(song));
-  const layout = waterfallGeometry(height, width * keys[0].width);
+  const layout = waterfallGeometry(
+    height,
+    width * keys[0].width,
+    waterfall?.hands,
+  );
   const keyHeight = keysOnly
       ? height
       : waterfall
@@ -420,7 +436,12 @@ export function draw(
     if (barStart) {
       const writtenBeat =
         bar.writtenBeat + (bar.start - bar.beat) / bar.beatUnit;
-      beatLabels.push({ text: "beat " + String(writtenBeat + 1), y: y - 5 });
+      const text = "beat " + String(writtenBeat + 1);
+      // The dark waterfall names each C just above the keys. A bar label rests
+      // on top of those names, and leaves once its line reaches the keys.
+      if (!waterfall) beatLabels.push({ text, y: y - 5 });
+      else if (y <= fall + 0.5)
+        beatLabels.push({ text, y: Math.min(y - 5, fall - 22) });
     }
     beat =
       beat < 0 ? Math.min(0, beat + 1) : Math.min(bar.end, beat + bar.beatUnit);
