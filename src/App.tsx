@@ -1,4 +1,3 @@
-import { HandControls } from "./hands/HandControls";
 import React, {
   memo,
   useCallback,
@@ -130,11 +129,7 @@ const shortcuts: Record<string, number> = {
   j: 71,
   k: 72,
 };
-const Piano = memo(function Piano({
-  keysOnly = false,
-}: {
-  keysOnly?: boolean;
-}) {
+const CompactKeyboard = memo(function CompactKeyboard() {
   const canvas = useRef<HTMLCanvasElement>(null),
     pointers = useRef(new Map<number, number>());
   // Paint before the first frame shows, so the piano never appears blank.
@@ -143,7 +138,7 @@ const Piano = memo(function Piano({
     const held = pointers.current;
     const stop = watchCanvasRedraws(element, studio.subscribe, () =>
       draw(element, {
-        keysOnly,
+        keysOnly: true,
         song: studio.song,
         notes: studio.notes,
         position: studio.position,
@@ -160,12 +155,12 @@ const Piano = memo(function Piano({
       for (const pitch of held.values()) studio.virtual(pitch, false);
       held.clear();
     };
-  }, [keysOnly]);
+  }, []);
   const press = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect(),
       x = (e.clientX - rect.left) / rect.width,
       y = e.clientY - rect.top;
-    const height = keysOnly ? KEYBOARD_HEIGHT : rect.height;
+    const height = KEYBOARD_HEIGHT;
     const pitch = pianoKeyAt(
       studio.song,
       x,
@@ -190,11 +185,7 @@ const Piano = memo(function Piano({
       ref={canvas}
       className="piano"
       role="img"
-      aria-label={
-        keysOnly
-          ? "Playable piano keyboard"
-          : "Piano waterfall aligned to keyboard. Lavender: right hand. Teal: left hand. Use your MIDI piano, computer shortcuts, or the on-screen keyboard."
-      }
+      aria-label="Playable piano keyboard"
       onPointerDown={press}
       onPointerUp={release}
       onPointerCancel={release}
@@ -701,31 +692,19 @@ export function App({
   const s = studio.settings,
     p = studio.practice,
     playing = studio.playing || scrubbing?.resume === true;
-  const [useHands, setUseHands] = useState(
-    () => !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches,
-  );
+  const [useHands, setUseHands] = useState(false);
+  const toggleHands = useCallback(() => setUseHands((on) => !on), []);
   const [detailsSong, setDetailsSong] = useState<string | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
-  const [failedSong, setFailedSong] = useState<Song | null>(null);
   const piece = studio.song;
-  const fallback = useCallback(() => {
-    setFailedSong(piece);
-  }, [piece]);
-  const toggleHands = useCallback(() => {
-    setFailedSong(null);
-    setUseHands(failedSong === piece || !useHands);
-  }, [piece, failedSong, useHands]);
   const handsSong = !page && hasCombined(piece);
   const detailsOpen = detailsSong === piece.id;
-  const canShowHands = handsSong && s.mode === "listen";
   const [view, setView] = useState<FocusView>("waterfall");
   const expanded = fullscreen.expanded;
   const scoreOnly = expanded && view === "score";
   const waterfallOnly = expanded && view === "waterfall";
-  const combined =
-    !scoreOnly && canShowHands && useHands && failedSong !== piece;
   useSyncExternalStore(
-    combined ? subscribeFrame : studio.subscribe,
+    scoreOnly || page ? studio.subscribe : subscribeFrame,
     studio.snapshot,
   );
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -741,14 +720,6 @@ export function App({
   useEffect(() => {
     if (!expanded) setOptionsOpen(false);
   }, [expanded]);
-  const handFocus = useRef(false);
-  useLayoutEffect(() => {
-    if (!handFocus.current || !canShowHands) return;
-    handFocus.current = false;
-    stage.current
-      ?.querySelector<HTMLButtonElement>(".combined-toggle")
-      ?.focus();
-  }, [canShowHands, stage]);
   const chooseSong = useCallback(
     (song: Song) => {
       if (
@@ -1546,53 +1517,16 @@ export function App({
                         >
                           {correction}
                         </div>
-                      ) : canShowHands ? (
-                        <HandControls
-                          enabled={combined}
-                          failed={failedSong === piece}
+                      ) : (
+                        <Combined
+                          song={piece}
+                          enabled={useHands}
                           onToggle={toggleHands}
+                          seconds={handsSong ? 3 : 5}
+                          correction={correction}
                         />
-                      ) : (
-                        <div
-                          className={
-                            correction
-                              ? "roll-caption has-correction"
-                              : "roll-caption"
-                          }
-                        >
-                          <span aria-live="polite">
-                            {correction ??
-                              (s.mode === "listen"
-                                ? "Follow the music"
-                                : s.mode === "wait"
-                                  ? "Your pace. Your next note."
-                                  : "Find your rhythm")}
-                          </span>
-                          <div className="roll-actions">
-                            <span>5 seconds ahead</span>
-                            {handsSong && (
-                              <button
-                                className="watch-hands"
-                                type="button"
-                                disabled={busy}
-                                onClick={() => {
-                                  handFocus.current = true;
-                                  setUseHands(true);
-                                  setFailedSong(null);
-                                  studio.mode("listen");
-                                }}
-                              >
-                                Watch 3D hands
-                              </button>
-                            )}
-                          </div>
-                        </div>
                       )}
-                      {combined ? (
-                        <Combined song={piece} onFailure={fallback} />
-                      ) : (
-                        <Piano keysOnly={scoreOnly} />
-                      )}
+                      {scoreOnly && <CompactKeyboard />}
                     </div>
                   )}
                   {expanded && (

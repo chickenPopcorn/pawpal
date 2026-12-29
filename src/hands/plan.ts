@@ -1,6 +1,8 @@
 import { keyLayout, range } from "../render";
 import { suggestedFinger, type Song, type Note } from "../song";
+import { chords } from "../engine";
 
+// Keep the original compact movie layout independent of hand availability.
 export function hasCombined(song: Song) {
   return (
     song.library?.book === "movies" &&
@@ -178,7 +180,7 @@ function planHand(
   return { sign, frames, seat, keys, notes };
 }
 
-export function prepare(song: Song) {
+export function instrument(song: Song) {
   const layout = keyLayout(...range(song)),
     width = 1 / layout[0].width;
   const keys = layout.map((k) => ({
@@ -187,25 +189,56 @@ export function prepare(song: Song) {
     cx: Math.round((k.x + k.width / 2) * width * 2) / 2,
     w: k.width * width,
   }));
+  return { width, keys };
+}
+
+type Gap = { side: number; start: number; end: number };
+/** Keep unreliable assignments out of the animation, never out of playback. */
+export function assignments(song: Song, selected = song.notes) {
+  // Filter the attacks, never the keyboard. Even a skipped bass track
+  // determines the left edge of the instrument and its touch coordinates.
+  const { width, keys } = instrument(song);
   const map = new Map(keys.map((k) => [k.pitch, k]));
   const hands = new Map(song.tracks.map((t) => [t.id, t.hand]));
   const notes: Strike[] = [];
-  for (const note of song.notes) {
-    const hand = hands.get(note.track);
-    if (hand !== "left" && hand !== "right") continue;
-    const f = suggestedFinger(note, hand);
-    if (!f) throw Error("Missing finger");
-    notes.push({
-      key: map.get(note.pitch)!,
-      index: f - 1,
-      s: hand === "left" ? 0 : 1,
-      t: note.start,
-      up: note.end,
-      note,
-      liftAt: note.end,
-    });
+  const gaps: Gap[] = [];
+  for (const group of chords(selected)) {
+    for (const [side, hand] of (["left", "right"] as const).entries()) {
+      const attacks = group.notes.filter((n) => hands.get(n.track) === hand);
+      if (!attacks.length) continue;
+      const targets: Group["targets"] = Array(5).fill(undefined);
+      const valid = attacks.every((note) => {
+        const finger = suggestedFinger(note, hand);
+        const key = map.get(note.pitch);
+        if (!finger || !key || targets[finger - 1]) return false;
+        targets[finger - 1] = {
+          key,
+          index: finger - 1,
+          s: side,
+          t: group.start,
+          up: note.end,
+          note,
+          liftAt: note.end,
+        };
+        return true;
+      });
+      if (!valid || !bounds(targets, side === 0 ? -1 : 1)) {
+        let end = group.start;
+        for (const n of attacks) end = Math.max(end, n.end);
+        gaps.push({ side, start: group.start, end });
+        continue;
+      }
+      for (const target of targets) if (target) notes.push(target);
+    }
   }
-  notes.sort((a, b) => a.t - b.t);
+  return { width, keys, notes, gaps };
+}
+export type Assignments = ReturnType<typeof assignments>;
+
+export function prepare(song: Song, source = assignments(song)) {
+  const { width, keys, gaps } = source;
+  // Planning mutates lift times. Never mutate the source notes or the audit.
+  const notes = source.notes.map((n) => ({ ...n }));
   // The same key can pass directly from one thumb to the other.
   // Allow a visual lift without changing the stored release or audio.
   const last = new Map<number, Strike>();
@@ -224,7 +257,7 @@ export function prepare(song: Song) {
       notes,
     ),
   );
-  return { width, keys, notes, plans };
+  return { width, keys, notes, plans, gaps };
 }
 
 export function pose(plan: HandPlan, t: number) {
@@ -381,4 +414,39 @@ export function pairedPose(plans: HandPlan[], t: number) {
     right = result[1];
   if (left && right) separate([left.fingers[0], right.fingers[0]]);
   return result;
+}
+
+/** A suggestion in a practice mode must not look like a successful strike. */
+export function demonstration(
+  prepared: ReturnType<typeof prepare>,
+  time: number,
+  listen: boolean,
+  down: ReadonlySet<number>,
+) {
+  const pair = pairedPose(prepared.plans, time);
+  for (const gap of prepared.gaps) {
+    if (gap.start > time) break;
+    if (time < gap.end) pair[gap.side] = undefined;
+  }
+  if (!listen) {
+    for (const hand of pair) {
+      if (!hand) continue;
+      for (const finger of hand.fingers) {
+        const [x, y] = finger.tip;
+        const pressed = prepared.keys.some(
+          (key) =>
+            down.has(key.pitch) &&
+            Math.abs(key.cx - x) < 0.01 &&
+            (key.black ? y > 2.09 : y <= 2.09),
+        );
+        if (pressed) continue;
+        finger.hit = 0;
+        finger.tip[2] = Math.max(
+          finger.tip[2],
+          finger.radius + (y > 1.82 ? 0.39 : 0) + 0.22,
+        );
+      }
+    }
+  }
+  return pair;
 }

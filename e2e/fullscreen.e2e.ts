@@ -21,7 +21,7 @@ test("a short fullscreen stage keeps the entire keyboard reachable", async ({
     [1024, 600],
   ]) {
     await page.setViewportSize({ width, height });
-    const piano = page.locator("canvas.piano");
+    const piano = page.locator("[data-testid=waterfall]");
     await piano.scrollIntoViewIfNeeded();
     const rect = await piano.boundingBox();
     expect(rect!.height).toBeGreaterThan(132);
@@ -57,7 +57,7 @@ for (const activation of ["Enter", "Space"]) {
         for (const open of [false, true]) {
           if (open) await page.locator(".more-practice").click();
           await page
-            .locator("canvas.piano")
+            .locator("[data-testid=waterfall]")
             .evaluate((e) => e.scrollIntoView({ block: "end" }));
           for (const button of [exit, page.locator(".play")])
             await expect(button).toBeInViewport({ ratio: 1 });
@@ -92,7 +92,7 @@ test("Waterfall and sheet music use the same fullscreen session, speed and posit
   await expect(play).toHaveText("Pause", { timeout: 15000 });
   await expect(waterfall).toBeChecked();
   await expect(score).toHaveCount(0);
-  await expect(page.locator("canvas.piano")).toBeVisible();
+  await expect(page.locator("[data-testid=waterfall]")).toBeVisible();
   await expect
     .poll(async () => Number(await bar.inputValue()))
     .toBeGreaterThan(0.15);
@@ -124,7 +124,7 @@ test("Waterfall and sheet music use the same fullscreen session, speed and posit
     "65",
   );
   await page.keyboard.press("Escape");
-  await expect(page.locator("canvas.piano")).toBeVisible();
+  await expect(page.locator("[data-testid=waterfall]")).toBeVisible();
   await expect(score).toBeVisible();
   await expect(score).toHaveAttribute("aria-valuenow", changed);
   await expect(sheet).toHaveCount(0);

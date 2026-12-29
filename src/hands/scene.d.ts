@@ -1,15 +1,16 @@
 import type { Song } from "../song";
-export function scene(
-  canvas: HTMLCanvasElement,
-  overlay: HTMLCanvasElement,
-  song: Song,
-): {
+import type { KeyboardFrame } from "../render";
+import type { Assignments } from "./plan";
+
+export function scene(canvas: HTMLCanvasElement): {
   draw(
-    t: number,
-    selected: Set<string>,
-    input: ReadonlySet<number>,
-    names: boolean,
-  ): void;
+    song: Song,
+    frame: KeyboardFrame,
+    time: number,
+    assignments: Assignments | null,
+    listen: boolean,
+    down: ReadonlySet<number>,
+  ): boolean | undefined;
   dispose(): void;
-  keyAt(x: number, y: number): number | undefined;
+  release(): void;
 };
