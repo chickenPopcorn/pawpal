@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { handProjection } from "../src/hands/scene.js";
 import { pianoKeyAt, waterfallGeometry } from "../src/render";
 import { instrument } from "../src/hands/plan";
-import { rig, lengths } from "../src/hands/sculpture.js";
+import { centerline, rig, lengths, surface } from "../src/hands/sculpture.js";
 
 function pose(sign, reach = 0) {
   const x = 12;
@@ -52,6 +52,66 @@ describe.each([-1, 1])("3D piano hand (direction %i)", (sign) => {
           expect(points[j].distanceTo(points[j + 1])).toBeCloseTo(length, 5);
         });
       });
+    }
+  });
+});
+
+describe.each([-1, 1])("glass skin (direction %i)", (sign) => {
+  // Triangles that share a corner belong to the same piece.
+  function pieces(geometry) {
+    const at = geometry.attributes.position.array,
+      count = geometry.drawRange.count;
+    const parent = new Map();
+    const root = (key) => {
+      while (parent.get(key) !== key) key = parent.get(key);
+      return key;
+    };
+    for (let i = 0; i < count; i += 3) {
+      const keys = [0, 1, 2].map((c) => {
+        const p = 3 * (i + c);
+        const key = [at[p], at[p + 1], at[p + 2]]
+          .map((x) => Math.round(x * 2000))
+          .join();
+        if (!parent.has(key)) parent.set(key, key);
+        return key;
+      });
+      parent.set(root(keys[1]), root(keys[0]));
+      parent.set(root(keys[2]), root(keys[0]));
+    }
+    return [...parent.keys()].filter((key) => parent.get(key) === key).length;
+  }
+
+  it("covers the whole hand in one piece and leaves nothing of the last pose", () => {
+    const { geometry, resurface } = surface();
+    resurface(rig(pose(sign)));
+    const count = geometry.drawRange.count;
+    const first = geometry.attributes.position.array.slice(0, 3 * count);
+    expect(count).toBeGreaterThan(20000);
+    expect(pieces(geometry)).toBe(1);
+    resurface(rig(pose(sign, 1)));
+    expect(pieces(geometry)).toBe(1);
+    resurface(rig(pose(sign)));
+    expect(geometry.drawRange.count).toBe(count);
+    expect(geometry.attributes.position.array.slice(0, 3 * count)).toEqual(
+      first,
+    );
+  });
+
+  it("bends the fingers in a curve instead of at a corner", () => {
+    const { digits } = rig(pose(sign));
+    for (const joints of digits.slice(1)) {
+      const points = centerline(joints, [4, 4]).map(({ p }) => p);
+      expect(points.at(-1)).toEqual(joints[3]);
+      const steps = points.slice(1).map((p, i) => p.clone().sub(points[i]));
+      const sharpest = Math.max(
+        ...steps.slice(1).map((step, i) => step.angleTo(steps[i])),
+      );
+      const corner = joints[2]
+        .clone()
+        .sub(joints[1])
+        .angleTo(joints[1].clone().sub(joints[0]));
+      expect(corner).toBeGreaterThan(0.4);
+      expect(sharpest).toBeLessThan(corner * 0.5);
     }
   });
 });

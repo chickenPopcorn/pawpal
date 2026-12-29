@@ -96,6 +96,7 @@ export function Combined({
     let active = true;
     let ready = false;
     let broken = false;
+    let frame = 0;
     const failure = () => {
       ready = false;
       broken = true;
@@ -106,7 +107,7 @@ export function Combined({
       const song = studio.song;
       if (renderer.current && !broken && !held.size) ready = true;
       const listen = studio.settings.mode === "listen";
-      const time = studio.position;
+      const time = studio.livePosition;
       let error = false;
       draw(element, {
         song,
@@ -145,8 +146,17 @@ export function Combined({
       element.dataset.position = String(time);
       element.dataset.renderer = ready ? "webgl" : "canvas";
       setPoseError(error);
+      // While the song moves, draw every screen frame from the audio clock.
+      if (studio.transport.playing && !frame)
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          renderFrame();
+        });
     };
-    paint.current = renderFrame;
+    // A store change during playback is picked up by the frame already queued.
+    paint.current = () => {
+      if (!frame || !studio.transport.playing) renderFrame();
+    };
     const stop = watchCanvasRedraws(element, () => () => {}, renderFrame);
     const lost = (event: Event) => {
       event.preventDefault();
@@ -166,6 +176,7 @@ export function Combined({
       .catch(failure);
     return () => {
       active = false;
+      cancelAnimationFrame(frame);
       paint.current = null;
       stop();
       motion?.removeEventListener("change", renderFrame);

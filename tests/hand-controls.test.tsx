@@ -13,6 +13,9 @@ const fake = vi.hoisted(() => ({
   transport: { playing: false },
   input: { down: new Set<number>(), sounding: new Set<number>() },
   position: 0,
+  get livePosition() {
+    return this.position;
+  },
   virtual: vi.fn(),
 }));
 const view = vi.hoisted(() => ({

@@ -121,6 +121,119 @@ describe("Combined motion", () => {
     expect(pairedPose(plans, 0.41)).toEqual(before);
     expect(s).toEqual(copy);
   });
+  it("moves the wrist and speeds up into the key, harder for louder notes", () => {
+    const play = (velocity: number) => {
+      const s = batch(
+        ([1, 2, 3, 4, 5] as Finger[]).map((f, i) => ({
+          ...event([60, 62, 64, 65, 67][i], 0.6 + i * 0.4, f),
+          velocity,
+        })),
+      );
+      const { plans } = prepare(s);
+      const step = 0.004,
+        height = (t: number) => pairedPose(plans, t)[1]!.fingers[2].tip[2],
+        speeds = Array.from({ length: 50 }, (_, i) => {
+          const t = 1.4 - 0.2 + i * step;
+          return { t, down: (height(t) - height(t + step)) / step };
+        });
+      const peak = speeds.reduce((a, b) => (b.down > a.down ? b : a));
+      const wrist = Array.from(
+        { length: 60 },
+        (_, i) => pairedPose(plans, 0.6 + i / 30)[1]!.wrist!.z,
+      );
+      return { peak, travel: Math.max(...wrist) - Math.min(...wrist) };
+    };
+    const soft = play(0.15),
+      loud = play(1);
+    // The fastest moment is the landing, not halfway down.
+    expect(1.4 - soft.peak.t).toBeLessThan(0.03);
+    expect(1.4 - loud.peak.t).toBeLessThan(0.03);
+    expect(loud.peak.down).toBeGreaterThan(1.5 * soft.peak.down);
+    expect(soft.travel).toBeGreaterThan(0.1);
+    expect(loud.travel).toBeGreaterThan(soft.travel);
+  });
+  it("leads a jump with the wrist and never jumps between frames", () => {
+    const jump = prepare(batch([event(48, 0.5, 1), event(72, 1.4, 1)])).plans;
+    const mid = Array.from({ length: 90 }, (_, i) => 0.5 + i / 100).map(
+      (t) => pairedPose(jump, t)[1]!.wrist!.x,
+    );
+    expect(Math.max(...mid)).toBeGreaterThan(0.2);
+
+    const fingers: Finger[] = [1, 2, 3, 1, 2, 3, 4, 5];
+    const scale = prepare(
+      batch(
+        [72, 74, 76, 77, 79, 81, 83, 84].map((pitch, i) =>
+          event(pitch, 0.8 + i * 0.25, fingers[i], "right", 0.25),
+        ),
+      ),
+    ).plans;
+    const tips = (t: number) =>
+      pairedPose(scale, t)[1]!.fingers.map((pad) => pad.tip);
+    let largest = 0;
+    for (let t = 0.3; t < 3; t += 1 / 120) {
+      const a = tips(t),
+        b = tips(t + 1 / 120);
+      a.forEach((p, i) => {
+        largest = Math.max(
+          largest,
+          Math.hypot(...p.map((x, k) => b[i][k] - x)),
+        );
+      });
+    }
+    // In key widths. A finger released over a passing thumb used to drop 0.4.
+    expect(largest).toBeLessThan(0.38);
+  });
+  it("drifts through a fast arpeggio instead of racing between positions", () => {
+    const pitches = [48, 52, 55, 60, 64, 67, 72, 76, 79, 84];
+    const fingers: Finger[] = [1, 2, 3, 1, 2, 3, 1, 2, 3, 5];
+    const down = (list: number[]) => [...list].reverse().slice(1);
+    const order = [...pitches, ...down(pitches)],
+      hand = [...fingers, ...(down(fingers) as Finger[])];
+    for (const gap of [0.15, 0.25]) {
+      const { plans, notes } = prepare(
+        batch(
+          order.map((pitch, i) =>
+            event(pitch, 0.5 + i * gap, hand[i], "right", gap),
+          ),
+        ),
+      );
+      const tips = (t: number) =>
+        pairedPose(plans, t)[1]!.fingers.map((pad) => pad.tip);
+      let largest = 0;
+      for (let t = 0.3; t < 0.5 + order.length * gap; t += 1 / 120) {
+        const next = tips(t + 1 / 120);
+        tips(t).forEach((p, i) => {
+          largest = Math.max(
+            largest,
+            Math.hypot(...p.map((x, k) => next[i][k] - x)),
+          );
+        });
+      }
+      // In key widths. At 0.15 s a finger used to cover 0.9 in one frame.
+      expect(largest).toBeLessThan(gap < 0.2 ? 0.55 : 0.45);
+      for (const n of notes) {
+        const pad = pairedPose(plans, n.t)[1]!.fingers[n.index];
+        expect(pad.hit).toBe(1);
+        expect(pad.tip[0]).toBeCloseTo(n.key.cx);
+      }
+    }
+  });
+  it("plans a very long song without freezing the page", () => {
+    // Each key always takes the same finger, so nothing ends a search early.
+    const order = [0, 1, 2, 3, 4, 3, 2, 1];
+    const song = batch(
+      Array.from({ length: 20000 }, (_, i) => {
+        const f = order[i % 8];
+        return event([60, 62, 64, 65, 67][f], i * 0.2, (f + 1) as Finger);
+      }),
+    );
+    const source = assignments(song);
+    expect(source.notes).toHaveLength(20000);
+    const start = performance.now();
+    prepare(song, source);
+    // About 0.1 s. Searching the rest of the song for each note took over 5 s.
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
   it("isolates missing, conflicting and unreachable assignments by hand and onset", () => {
     for (const broken of [
       [{ ...event(60, 0, 3), finger: undefined }],
