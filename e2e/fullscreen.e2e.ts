@@ -380,7 +380,9 @@ test("keyboard entry and Escape keep focus on the corresponding playback control
   await page.setViewportSize({ width: 1280, height: 720 });
   for (const selector of [".speed button:last-of-type", ".play"]) {
     await page.goto("/");
-    await expect(page.locator(".play")).toBeVisible();
+    // The second load first shows the page as it was left, inert until the app
+    // renders over it (see index.html). Keys pressed on that copy do nothing.
+    await expect(page.locator("#root > :not([inert]) .play")).toBeVisible();
     await page.keyboard.press("Enter");
     await expect(page.locator(".piano-expanded .play")).toHaveText("Pause");
     const control = page.locator(selector);
