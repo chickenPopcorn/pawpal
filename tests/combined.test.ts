@@ -218,6 +218,22 @@ describe("Combined motion", () => {
       }
     }
   });
+  it("plans a very long song without freezing the page", () => {
+    // Each key always takes the same finger, so nothing ends a search early.
+    const order = [0, 1, 2, 3, 4, 3, 2, 1];
+    const song = batch(
+      Array.from({ length: 20000 }, (_, i) => {
+        const f = order[i % 8];
+        return event([60, 62, 64, 65, 67][f], i * 0.2, (f + 1) as Finger);
+      }),
+    );
+    const source = assignments(song);
+    expect(source.notes).toHaveLength(20000);
+    const start = performance.now();
+    prepare(song, source);
+    // About 0.1 s. Searching the rest of the song for each note took over 5 s.
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
   it("isolates missing, conflicting and unreachable assignments by hand and onset", () => {
     for (const broken of [
       [{ ...event(60, 0, 3), finger: undefined }],

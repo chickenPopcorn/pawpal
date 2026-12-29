@@ -181,6 +181,8 @@ function planHand(
   const upcoming = Array.from({ length: 5 }, (_, i) =>
     input.filter((n) => n.index === i),
   );
+  // Frames run forward in time, so each finger's place in its list does too.
+  const turn = Array<number>(5).fill(0);
   for (const f of frames) {
     const x = f.targets.map((n, i) =>
       n ? n.key.cx * sign - f.center : neutral[i],
@@ -206,7 +208,8 @@ function planHand(
           limits[i][1],
         );
         // Shape the hand for the key this finger plays next.
-        const next = upcoming[i].find((n) => n.t > f.time);
+        while (upcoming[i][turn[i]]?.t <= f.time) turn[i]++;
+        const next: Strike | undefined = upcoming[i][turn[i]];
         const reach = next ? next.key.cx * sign - f.center : NaN;
         if (next && reach > limits[i][0] && reach < limits[i][1]) {
           const ready = 0.4 * (1 - ramp(0.25, 0.75, next.t - f.time));
@@ -385,10 +388,20 @@ function touch(frames: Group[], sign: number) {
       const n = f.targets[i];
       if (!n || contacts.at(-1)?.n === n) return;
       let off = n.liftAt;
-      const later = frames.findIndex((g, m) => m > k && g.targets[i] !== n);
-      if (later > 0) {
+      // Look ahead only as far as it can matter. Searching the rest of the
+      // song for every note would freeze the page on a long one.
+      let later = k + 1;
+      while (frames[later]?.targets[i] === n) later++;
+      const soon = (until: number, test: (m: Strike, j: number) => boolean) => {
+        for (let m = k + 1; frames[m]?.time < until; m++)
+          if (frames[m].targets.some((x, j) => x && test(x, j)))
+            return frames[m];
+      };
+      if (later < frames.length) {
+        let after = later;
+        while (after < frames.length && !frames[after].targets[i]) after++;
         const g = frames[later],
-          next = frames.slice(later).find((h) => h.targets[i]);
+          next: Group | undefined = frames[after];
         // Let go as the hand gathers speed, or when the reach gives out.
         const away = Math.abs(g.palm - frames[later - 1].palm),
           side = (n.key.cx - g.palm) * sign,
@@ -404,26 +417,18 @@ function touch(frames: Group[], sign: number) {
           off = Math.min(off, next.time - Math.min(0.24, 0.13 + hop * 0.035));
         }
         // Clear the key in time for another finger that repeats it.
-        const taken = frames
-          .slice(k + 1)
-          .find((h) =>
-            h.targets.some(
-              (m, j) => j !== i && m && m !== n && m.key.pitch === n.key.pitch,
-            ),
-          );
+        const taken = soon(
+          Math.max(off + 0.1, n.t + 0.15),
+          (m, j) => j !== i && m.key.pitch === n.key.pitch,
+        );
         if (taken) off = Math.min(off, taken.time - 0.1);
         // Make way for a finger that has to cross over to the other side.
-        const crossing = frames
-          .slice(k + 1)
-          .find((h) =>
-            h.targets.some(
-              (m, j) =>
-                i &&
-                j &&
-                m &&
-                m.t > n.t &&
-                (m.key.cx - n.key.cx) * sign * (j - i) < 0,
-            ),
+        const crossing =
+          i &&
+          soon(
+            off + 0.2,
+            (m, j) =>
+              j > 0 && m.t > n.t && (m.key.cx - n.key.cx) * sign * (j - i) < 0,
           );
         if (crossing) off = Math.min(off, crossing.time - 0.2);
         const gap = Math.min((next ?? g).time, taken?.time ?? Infinity) - n.t;
