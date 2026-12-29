@@ -368,3 +368,49 @@ test("fullscreen fits the practice controls on one line and keeps icons accessib
   await exit.click();
   await expect(page.locator(".fullscreen-toggle")).toBeFocused();
 });
+
+test("keyboard entry and Escape keep focus on the corresponding playback control", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(Element.prototype, "requestFullscreen", {
+      value: undefined,
+    }),
+  );
+  await page.setViewportSize({ width: 1280, height: 720 });
+  for (const selector of [".speed button:last-of-type", ".play"]) {
+    await page.goto("/");
+    await expect(page.locator(".play")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".piano-expanded .play")).toHaveText("Pause");
+    const control = page.locator(selector);
+    for (
+      let tab = 0;
+      tab < 22 &&
+      !(await control.evaluate((e) => document.activeElement === e));
+      tab++
+    )
+      await page.keyboard.press("Tab");
+    await expect(control).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".fullscreen-toggle")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await expect(control).toBeFocused();
+    if (selector === ".play") {
+      await page.keyboard.press("Enter");
+      await expect(control).toHaveText("Play");
+      await expect(page.locator(".fullscreen-toggle")).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      );
+    } else {
+      const speed = page.getByRole("combobox", { name: "Playback speed" });
+      const prior = Number(await speed.inputValue());
+      await page.keyboard.press("Space");
+      await expect(speed).toHaveValue(String(prior + 5));
+      await expect(page.locator(".play")).toHaveText("Pause");
+    }
+  }
+});

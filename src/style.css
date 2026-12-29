@@ -3185,7 +3185,15 @@ footer a {
   .appearance select {
     appearance: auto;
   }
-  .top .appearance svg {
+  /* Forced colors can override transparent text. Show the native picker
+     at its intrinsic width so the icon and the value never overlap. */
+  .piano-expanded .appearance select {
+    width: auto;
+    color: ButtonText;
+    padding-inline: 8px;
+  }
+  .top .appearance svg,
+  .piano-expanded .appearance svg {
     display: none;
   }
   .practice-star {

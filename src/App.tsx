@@ -983,6 +983,7 @@ export function App({
   const playButton = (
     <button
       className="play"
+      data-playback-control="play"
       aria-label={busy ? "Loading…" : playing ? "Pause" : "Play"}
       disabled={busy || studio.outputChanging}
       aria-busy={busy || studio.outputChanging}
