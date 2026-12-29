@@ -414,3 +414,26 @@ test("keyboard entry and Escape keep focus on the corresponding playback control
     }
   }
 });
+
+test("Space pauses after Escape removes a fullscreen-only control", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(Element.prototype, "requestFullscreen", {
+      value: undefined,
+    }),
+  );
+  await page.goto("/");
+  const toggle = page.locator(".fullscreen-toggle");
+  const play = page.locator(".play");
+  await expect(toggle).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(play).toHaveText("Pause");
+  await page.getByRole("radio", { name: "Sheet music" }).click();
+  await page.keyboard.press("Escape");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Space");
+  await expect(play).toHaveText("Play");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#piano-stage")).toBeFocused();
+});

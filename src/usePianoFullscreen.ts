@@ -129,9 +129,10 @@ export function usePianoFullscreen(onEnter: () => void) {
           element.querySelector<HTMLElement>(
             `[data-playback-control="${playbackFocus}"]:not(:disabled)`,
           );
-        (
-          control || element.querySelector<HTMLElement>(".fullscreen-toggle")
-        )?.focus();
+        // Fullscreen-only controls disappear. Return to the neutral stage
+        // so the next Space pauses instead of activating the entry button.
+        if (control) control.focus();
+        else element.focus({ preventScroll: true });
       }
     };
   }, [expanded]);
