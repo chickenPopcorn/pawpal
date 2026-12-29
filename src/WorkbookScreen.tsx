@@ -9,6 +9,7 @@ import {
 import { watchCanvasRedraws } from "./canvasRedraw";
 import type { KeyListener } from "./controller";
 import { studio } from "./session";
+import { BookIcon } from "./SongLibrary";
 import { SongTitle } from "./SongTitle";
 import {
   CRAYONS,
@@ -797,12 +798,15 @@ export const Workbook = memo(function Workbook({
     <>
       <div className="song-head">
         <div>
-          <div className="kicker">
-            {WORKBOOK_TITLE} · Page {page.page}
+          <div className="workbook-heading">
+            <h1>
+              <SongTitle title={page.title} />
+            </h1>
+            <span className="piece-book">
+              <BookIcon book="workbook" />
+              {WORKBOOK_TITLE} · Page {page.page}
+            </span>
           </div>
-          <h1>
-            <SongTitle title={page.title} />
-          </h1>
           <p>
             {gameName(page)} ·{" "}
             {page.game === "color-by-interval"

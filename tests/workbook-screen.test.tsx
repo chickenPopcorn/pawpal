@@ -85,7 +85,9 @@ afterEach(async () => {
 describe("workbook page", () => {
   it("shows the page as the book does, in the studio's header", async () => {
     await render();
-    expect(text(".kicker")).toBe("Music Workbook 3 · Page 9");
+    expect(text(".workbook-heading .piece-book")).toBe(
+      "Music Workbook 3 · Page 9",
+    );
     expect(text("h1 .sr-only")).toBe("Bass Clef D");
     expect(text(".song-tools .chip")).toBe("Use with page 9");
     expect(

@@ -56,6 +56,8 @@
   --face: linear-gradient(175deg, #bfadff, #b9a4ff 58%, #af98fa 92%);
   --lip: #645196;
   --reflection: #f6f2ff;
+  --wash-cool: #49338055;
+  --wash-warm: #ad663528;
   --paper-muted: var(--muted);
   --paper-link: var(--accent-text);
   --score-font: "Libre Baskerville", "Baskerville", Georgia, serif;
@@ -110,6 +112,8 @@
   --face: linear-gradient(175deg, #8061db, #7153cc 60%, #6344bd 93%);
   --lip: #47358a;
   --reflection: #e3deff;
+  --wash-cool: #cbbcff8c;
+  --wash-warm: #ffdcb58c;
 }
 [data-theme="light"] :is(.app, .signin) {
   --action: #7153cc;
@@ -136,6 +140,10 @@
 }
 body {
   margin: 0;
+}
+::selection {
+  background: var(--soft);
+  color: var(--selected-text);
 }
 button,
 input,
@@ -173,6 +181,32 @@ a {
 }
 input {
   accent-color: var(--action);
+  caret-color: var(--action);
+}
+/* Disclosures share the library's chevron instead of the browser's triangle. */
+summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  min-height: 24px;
+  list-style: none;
+  cursor: pointer;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(-45deg);
+}
+details[open] > summary::before {
+  transform: translateY(-2px) rotate(45deg);
 }
 select {
   color: var(--text-2);
@@ -284,8 +318,8 @@ button.device:hover {
 .signin {
   min-height: 100dvh;
   background:
-    radial-gradient(ellipse at 64% 46%, #49338055, transparent 48%),
-    radial-gradient(ellipse at 30% 64%, #ad663528, transparent 40%),
+    radial-gradient(ellipse at 64% 46%, var(--wash-cool), transparent 48%),
+    radial-gradient(ellipse at 30% 64%, var(--wash-warm), transparent 40%),
     var(--night);
   display: grid;
   place-items: center;
@@ -485,8 +519,7 @@ button.device:hover {
 }
 .song[aria-pressed="true"] {
   box-shadow:
-    inset 3px 0 var(--action),
-    inset 0 1px 0 var(--rim),
+    inset 0 0 0 1px color-mix(in srgb, var(--action) 45%, transparent),
     0 2px 3px var(--shade);
   color: var(--accent-text);
   background: var(--soft);
@@ -601,7 +634,9 @@ button.device:hover {
 /* Seven days, then the week's stamp. */
 .practice-days {
   display: grid;
-  grid-template-columns: repeat(7, 1fr) 1.15fr;
+  /* minmax(0) keeps the wider stamp from stretching the days past the card. */
+  grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(0, 1.15fr);
+  align-items: center;
   gap: 3px;
   text-align: center;
 }
@@ -724,7 +759,9 @@ button.device:hover {
 .practice-edit {
   flex: none;
   border: 0;
-  padding: 0;
+  /* A 24px target that keeps the text on the card's edge and baseline. */
+  padding: 3px 6px;
+  margin: -3px -6px;
   background: none;
   font-size: var(--text-xs);
   color: var(--accent-text);
@@ -819,13 +856,6 @@ main > * + * {
   justify-content: space-between;
   gap: var(--space-4);
 }
-.kicker {
-  font-size: var(--text-caps);
-  text-transform: uppercase;
-  letter-spacing: 1.6px;
-  color: var(--accent-text);
-  margin-bottom: 7px;
-}
 h1 {
   font-family: var(--score-font);
   font-weight: 400;
@@ -851,11 +881,18 @@ h1 {
   color: var(--muted);
 }
 /* Songs share the studio heading style. Keep score typography on paper. */
-.piece-heading {
+.piece-heading,
+.workbook-heading {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 16px;
+}
+.workbook-heading {
+  margin-bottom: 8px;
+}
+.workbook-heading h1 {
+  margin: 0;
 }
 .piece-heading h1,
 .fullscreen-song-title {
@@ -945,8 +982,13 @@ h1 {
 }
 /* Pressed while the CD's story plays. */
 .song-story {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
   color: var(--accent-text);
   font-size: var(--text-sm);
+  font-weight: 500;
   padding: 4px var(--space-3);
 }
 .song-story[aria-pressed="true"] {
@@ -1607,6 +1649,10 @@ h1 {
 .bear-paw-digit {
   animation: bear-pad-wiggle 10s ease-in-out infinite both;
 }
+/* The paws hold still while there are notes to read. */
+main:has(> .workspace > .is-practicing) :is(.bear-paw-wave, .bear-paw-digit) {
+  animation-play-state: paused;
+}
 @keyframes bear-wave {
   0%,
   44%,
@@ -1660,7 +1706,6 @@ h1 {
   color: var(--muted);
 }
 .piano-details summary {
-  cursor: pointer;
   color: var(--accent-text);
   padding: 6px 0;
 }
@@ -1687,6 +1732,7 @@ h1 {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-height: 24px;
 }
 .settings-row select {
   font-size: var(--text-sm);
@@ -1715,13 +1761,19 @@ h1 {
   min-width: 0;
 }
 .panel-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px var(--space-3);
+}
+.panel-heading h2 {
+  margin: 0;
   font-size: var(--text-md);
   font-weight: 600;
 }
 .panel-heading > span {
   font-size: var(--text-xs);
-  float: right;
-  font-weight: 400;
   color: var(--muted);
 }
 .assignments {
@@ -1791,7 +1843,9 @@ h1 {
 .text-button {
   font-size: var(--text-sm);
   border: 0;
-  padding: 0;
+  padding: 0 6px;
+  min-height: 24px;
+  background: transparent;
   color: var(--accent-text);
   margin-top: 15px;
 }
@@ -1828,6 +1882,9 @@ h1 {
   flex-wrap: wrap;
 }
 .misses button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: var(--text-xs);
   padding: var(--space-1) var(--space-2);
   background: var(--gold-wash);
@@ -1840,10 +1897,6 @@ h1 {
   font-size: var(--text-sm);
 }
 .keyboard-help summary {
-  cursor: pointer;
-}
-.keyboard-help summary {
-  width: fit-content;
   color: var(--accent-text);
 }
 .keyboard-help p {
@@ -1871,10 +1924,13 @@ footer {
   color: var(--muted);
   font-size: var(--text-xs);
   display: flex;
-  justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-5);
 }
 footer a {
+  display: inline-block;
+  padding-block: 3px;
   color: var(--accent-text);
 }
 .alert {
@@ -2178,30 +2234,22 @@ footer a {
   .playback-cluster {
     margin-left: 0;
   }
-  .settings-row {
-    align-items: flex-start;
-  }
-  footer {
-    flex-direction: column;
-    gap: var(--space-1);
-  }
-  .footer-separator {
-    display: none;
-  }
 }
 /* Music Workbook 3 pages: src/WorkbookScreen.tsx. */
 .workbook-steps {
   list-style: none;
-  margin: 0;
+  margin-bottom: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 2px;
 }
+/* Every step is inset alike, so the crayons line up with the current one. */
 .workbook-steps li {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  padding: 5px 8px;
   color: var(--muted);
   font-size: var(--text-md);
 }
@@ -3174,7 +3222,6 @@ footer a {
   border-radius: var(--radius-sm);
   background: var(--soft);
   box-shadow: inset 0 1px 0 var(--rim);
-  padding: 6px 8px;
 }
 @media (forced-colors: active) {
   button[aria-pressed="true"]:not(:focus-visible),

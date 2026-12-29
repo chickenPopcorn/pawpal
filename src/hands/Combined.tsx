@@ -223,6 +223,7 @@ export function Combined({
               e.clientY - rect.top,
               rect.height,
               rect.width,
+              show,
             );
             if (pitch === undefined) return;
             e.currentTarget.setPointerCapture(e.pointerId);

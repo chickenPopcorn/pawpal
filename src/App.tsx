@@ -18,6 +18,7 @@ import type { Feedback, Mode } from "./engine";
 import { Appearance } from "./Appearance";
 import { PlaybackSpeed } from "./PlaybackSpeed";
 import { FingerGuide } from "./FingerGuide";
+import { Icon } from "./Icon";
 import { BookIcon, SongLibrary } from "./SongLibrary";
 import { PianoSoundControls } from "./PianoSoundControls";
 import type { PianoVoice } from "./pianoSound";
@@ -224,7 +225,7 @@ const StoryButton = memo(function StoryButton({ song }: { song: Song }) {
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => (playing ? story.stop() : playStory(song))}
     >
-      <span aria-hidden="true">{playing ? "■" : "▷"}</span>{" "}
+      <Icon name={playing ? "stop" : "play"} size={14} />
       {playing ? "Stop story" : "Story"}
     </button>
   );
@@ -415,7 +416,7 @@ const PassagePanel = memo(function PassagePanel({
   return (
     <section className="panel" aria-label="Tracks and passage">
       <div className="panel-heading">
-        Make it yours <span>Tracks & passage</span>
+        <h2>Make it yours</h2> <span>Tracks & passage</span>
       </div>
       <div className="assignments">
         {song.tracks
@@ -529,7 +530,7 @@ const PracticeReview = memo(function PracticeReview({
   return (
     <section className="panel feedback" aria-label="Practice review">
       <div className="panel-heading">
-        A little better each time <span>Practice review</span>
+        <h2>A little better each time</h2> <span>Practice review</span>
       </div>
       <div className="stats">
         <div>
@@ -563,7 +564,8 @@ const PracticeReview = memo(function PracticeReview({
               disabled={replayBusy}
               onClick={() => onReplay(m.at)}
             >
-              {noteName(m.pitch)} · {stamp(m.at)} ↺
+              {noteName(m.pitch)} · {stamp(m.at)}
+              <Icon name="replay" size={13} />
             </button>
           ))}
         </div>
@@ -1636,11 +1638,8 @@ export function App({
             </>
           )}
           <footer>
-            Song progress and practice time sync to your account.{" "}
+            <span>Song progress and practice time sync to your account.</span>
             <span>USB MIDI · Desktop Chrome / Edge · HTTPS required</span>
-            <span className="footer-separator" aria-hidden="true">
-              ·
-            </span>
             <a
               href={`${import.meta.env.BASE_URL}audio/accurate-salamander/CREDITS.md`}
             >

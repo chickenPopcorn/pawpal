@@ -162,6 +162,22 @@ describe("waterfall key states", () => {
     const pedal = keyLights(targets, undefined, hands, new Set(), 0.5);
     expect(pedal.get(60)?.pressed).toBe(false);
   });
+  it("gives the space for the hands' palms to the falling notes while the hands are off", async () => {
+    const { waterfallGeometry, pianoKeyAt } = await import("../src/render");
+    const s = batch([event(48, 0, 5, "left")]);
+    const [width, height] = [830, 410];
+    const white = width / 22;
+    const on = waterfallGeometry(height, white, true);
+    const off = waterfallGeometry(height, white, false);
+    expect(off.keyHeight).toBe(on.keyHeight);
+    expect(off.apron).toBeLessThanOrEqual(10);
+    expect(off.fall).toBeGreaterThan(on.fall);
+    expect(off.fall + off.keyHeight + off.apron).toBeCloseTo(height);
+    // A tap low on the keys lands only where they are drawn.
+    const y = off.fall + off.keyHeight - 1;
+    expect(pianoKeyAt(s, 0.001, y, height, width, false)).toBe(48);
+    expect(pianoKeyAt(s, 0.001, y, height, width, true)).toBeUndefined();
+  });
   it("shares touch boundaries for black and white keys on tall and short screens", async () => {
     const { waterfallGeometry, pianoKeyAt, keyLayout, range } =
       await import("../src/render");

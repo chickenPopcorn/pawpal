@@ -94,6 +94,7 @@ function drawingCanvas(width = 880) {
     lineWidth: 1,
     globalAlpha: 1,
     setTransform: vi.fn(),
+    clearRect: vi.fn(),
     fillRect: vi.fn(),
     beginPath: vi.fn(),
     moveTo: vi.fn(),
@@ -674,6 +675,34 @@ describe("review regressions", () => {
       place === "chip",
     );
   });
+
+  it.each([
+    ["waiting on the bar's first beat", 0, "beat 1", true],
+    ["just after the bar's line reaches the keys", 0.2, "beat 1", false],
+  ] as const)(
+    "keeps bar labels off the octave names above the dark keys (%s)",
+    (_, position, text, shown) => {
+      vi.stubGlobal("window", { devicePixelRatio: 1 });
+      const fixture = song([]);
+      const { canvas, labelPaints } = drawingCanvas();
+      draw(canvas, {
+        song: fixture,
+        notes: [],
+        position,
+        input: new MidiState(),
+        practice: new Practice([]),
+        names: false,
+        waiting: false,
+        listen: false,
+        waterfall: { seconds: 5, hands: false, reducedMotion: false },
+      });
+      const octave = labelPaints.find(({ text }) => text === "C3")!;
+      const bar = labelPaints.find((label) => label.text === text);
+      expect(!!bar).toBe(shown);
+      // Octave names are 11 px tall: the bar label's baseline clears them.
+      if (bar) expect(octave.y - bar.y).toBeGreaterThan(11);
+    },
+  );
 
   it("labels the playing key with its full pitch and finger while inactive keys stay unlabelled", () => {
     vi.stubGlobal("window", { devicePixelRatio: 1 });

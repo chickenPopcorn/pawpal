@@ -2,6 +2,7 @@ import { palette } from "./palette";
 import {
   BLACK_KEY_HEIGHT,
   KEYBOARD_HEIGHT,
+  MIN_LABEL,
   fittedSize,
   keyLayout,
   keyOutline,
@@ -181,7 +182,11 @@ export function drawWorkbookKeyboard(
         wordSize = fittedSize(c, control.word, 11, 400, w - 4);
       c.fillStyle = pressed ? "#fff" : rightText;
       c.font = `700 ${markSize}px ${scoreFont}`;
-      c.fillText(control.mark, x + w / 2, top + h - 25);
+      // On a phone the word would be too small to read: the mark stands alone,
+      // and the help below the keyboard names each key.
+      const named = wordSize >= MIN_LABEL;
+      c.fillText(control.mark, x + w / 2, top + h - (named ? 25 : 16));
+      if (!named) return;
       c.fillStyle = ink;
       c.font = `${wordSize}px ${scoreFont}`;
       c.fillText(control.word, x + w / 2, top + h - 10);
