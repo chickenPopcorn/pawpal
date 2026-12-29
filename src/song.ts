@@ -85,6 +85,8 @@ export interface Song {
   /** Set on songs from the shared library bucket. */
   library?: {
     book: SongBook;
+    /** App-authored guidance for an exact library arrangement. */
+    suggestedPositions?: { left: string; right: string };
     /**
      * URL of the song's MIDI file, for its Download button. Only a signed-in
      * request can read it (see signedInFetch).

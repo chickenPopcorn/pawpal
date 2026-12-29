@@ -152,9 +152,11 @@ export const SongLibrary = memo(function SongLibrary({
               >
                 {song.title}
                 <small>
-                  {song.lesson
-                    ? `${song.lesson.level} · ${song.lesson.bpm} BPM · Fingering`
-                    : "Full piano · No finger numbers"}
+                  {song.library?.suggestedPositions
+                    ? "Full piano · Suggested fingering"
+                    : song.lesson
+                      ? `${song.lesson.level} · ${song.lesson.bpm} BPM · Fingering`
+                      : "Full piano · No finger numbers"}
                 </small>
               </button>
             ))}

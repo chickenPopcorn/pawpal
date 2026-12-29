@@ -30,8 +30,12 @@ Their hands, finger numbers and starting positions are suggestions worked out
 from the notes, not from a printed score.
 
 **Classical** contains piano pieces such as **Passacaglia (opening excerpt)**.
-That excerpt follows the 22 measures of the supplied score, with separate
-hands and no suggested finger numbers; it is not the complete piece.
+The 22 complete bars follow the supplied score. **Show guide** and **3D hands**
+use fingering suggested by Paw Pal. The score itself supplied no finger
+numbers. The left hand starts on A2 with the little finger. Release it before
+moving up to A3 with the index finger. The right hand enters in bar 3 with
+the thumb on C5. In bar 19, move the right hand up an octave. Slow the tempo
+for the jumps and move your hand instead of trying to hold a wide stretch.
 
 Books start folded; click one to open it. Searching opens them all, and moving
 to a song in another book opens that one.
@@ -124,7 +128,7 @@ seconds ahead. _River Flows in You_ and _Summer_ keep their three-second preview
 **3D hands** starts off. Turn it on above the waterfall in any practice mode.
 The switch remembers your choice until you reload. Switching hands on or off
 keeps your position, speed, mode and loop. In Listen the hands demonstrate
-the supplied fingering. In Wait for me and Rhythm they hover until you play.
+the available fingering. In Wait for me and Rhythm they hover until you play.
 A held target alone does not press a key. A finger can lift before a sustained
 note stops sounding.
 
