@@ -197,6 +197,7 @@ test("dragging the fullscreen slider holds the playhead at the loop end and resu
   await move(1);
   const end = Number(await range.getAttribute("max"));
   expect(Number(await range.inputValue())).toBeCloseTo(end, 2);
+  await page.keyboard.press("Space");
   // Hold across multiple 20 ms transport ticks, long enough for a bad wrap.
   await page.waitForTimeout(180);
   expect(Number(await range.inputValue())).toBeCloseTo(end, 2);
@@ -209,4 +210,24 @@ test("dragging the fullscreen slider holds the playhead at the loop end and resu
     .toBeGreaterThan(pos + 0.08);
   await page.keyboard.press("Space");
   await expect(play).toHaveText("Play");
+});
+
+test("releasing at the end with looping off stays at the end", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Listen", exact: true }).click();
+  const loop = page.getByRole("button", { name: "Loop passage" });
+  if ((await loop.getAttribute("aria-pressed")) === "true") await loop.click();
+  await page.locator(".fullscreen-toggle").click();
+  const play = page.locator(".play");
+  await expect(play).toHaveText("Pause", { timeout: 15000 });
+  const range = page.getByRole("slider", { name: "Playback position" });
+  const box = (await range.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width, box.y + box.height / 2);
+  await page.mouse.up();
+  await expect(play).toHaveText("Play");
+  await expect(range).toHaveValue((await range.getAttribute("max"))!);
 });

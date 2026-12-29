@@ -692,10 +692,10 @@ export function App({
   const fullscreen = usePianoFullscreen(() => {
     if (!studio.playing && !busy) void startPlayback();
   });
-  const [draggingPlayback, setDraggingPlayback] = useState(false);
+  const [scrubbing, setScrubbing] = useState<"playing" | "paused" | null>(null);
   const s = studio.settings,
     p = studio.practice,
-    playing = studio.playing || draggingPlayback;
+    playing = studio.playing || scrubbing === "playing";
   const [useHands, setUseHands] = useState(
     () => !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches,
   );
@@ -878,28 +878,23 @@ export function App({
   }, []);
   // Keep the practice layout stable while the pointer owns the clock.
   const beginScrub = useCallback(() => {
-    const resume = studio.playing;
     const song = studio.song;
-    if (resume) {
-      setDraggingPlayback(true);
-      studio.pause();
-    }
+    const resume = studio.pauseForScrub();
+    setScrubbing(resume ? "playing" : "paused");
     return {
       preview: (time: number) => studio.seek(time, { preview: true }),
       finish: (cancelled: boolean) => {
-        if (studio.song === song) {
-          studio.save();
-          if (resume && !cancelled) {
-            void startPlayback().finally(() => setDraggingPlayback(false));
-            return;
-          }
-        }
-        setDraggingPlayback(false);
+        setScrubbing(null);
+        if (studio.song !== song) return;
+        studio.save();
+        // An explicit Play at the end restarts the song. A drag should not.
+        if (resume && !cancelled && studio.position < song.duration)
+          void startPlayback();
       },
     };
   }, [startPlayback]);
   const toggle = async () => {
-    if (busy) return;
+    if (busy || scrubbing) return;
     if (studio.playing) studio.pause();
     else await startPlayback();
   };
@@ -909,7 +904,7 @@ export function App({
     await startPlayback();
   };
   usePracticeShortcuts({
-    enabled: !page,
+    enabled: !page && !scrubbing,
     busy,
     onEnter: () => void fullscreen.enter(),
     onTogglePlayback: () => void toggle(),

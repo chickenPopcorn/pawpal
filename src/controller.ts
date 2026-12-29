@@ -741,6 +741,12 @@ export class Studio {
     this.emit();
     if (resume) void this.play();
   }
+  /** Freeze pending audio loads and count-ins as well as active playback. */
+  pauseForScrub() {
+    const resume = this.playing || this.playbackPending;
+    if (resume) this.pause();
+    return resume;
+  }
   seek(position: number, { preview = false } = {}) {
     // With the metronome on, playback counts in again from the new position,
     // as Play does. A start still loading or counting in starts over too.

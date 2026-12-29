@@ -241,6 +241,35 @@ afterEach(() => {
 });
 
 describe("practice studio integration", () => {
+  it("holds a scrub that begins during a metronome audio load until release", async () => {
+    const studio = create(
+      song([
+        [60, 0],
+        [64, 2],
+      ]),
+    );
+    studio.mode("listen");
+    studio.settings.click = true;
+    let finish!: () => void;
+    env.prepareWait = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const pending = studio.play();
+    await vi.waitFor(() => expect(studio.audio.prepare).toHaveBeenCalledOnce());
+    expect(studio.pauseForScrub()).toBe(true);
+    studio.seek(1, { preview: true });
+    finish();
+    await pending;
+    advance(studio, 4);
+    expect(studio.position).toBe(1);
+    expect(studio.playing).toBe(false);
+    expect(studio.audio.prepare).toHaveBeenCalledOnce();
+    expect(studio.progress.attempts).toBe(0);
+    await studio.play();
+    expect(studio.playing).toBe(true);
+    expect(studio.progress.attempts).toBe(1);
+  });
+
   it("restarts a passage still loading without a voice turned off", async () => {
     const studio = create(
       song([
