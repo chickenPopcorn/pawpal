@@ -3,6 +3,7 @@ import { studio } from "../session";
 import { watchCanvasRedraws } from "../canvasRedraw";
 import type { Song } from "../song";
 import { draw, pianoKeyAt } from "../render";
+import { nextFingers } from "./preview";
 import { assignments } from "./plan";
 import { HandControls } from "./HandControls";
 import type { scene } from "./scene";
@@ -73,6 +74,7 @@ export function Combined({
     practice.hit.size,
     practice.missed.size,
     practice.gate,
+    transport.speed,
     settings.mode,
     settings.names,
     duetNotes,
@@ -127,13 +129,26 @@ export function Combined({
             const current = renderer.current;
             if (!current || !ready) return false;
             try {
+              const source = activeSource.current;
+              const preview = source
+                ? nextFingers(source, studio.practice, {
+                    time,
+                    scoreTime: studio.position,
+                    mode: studio.settings.mode,
+                    speed: studio.transport.speed,
+                    playing: studio.transport.playing,
+                    down: studio.input.down,
+                    reducedMotion: !!motion?.matches,
+                  })
+                : undefined;
               error = !!current.draw(
                 song,
                 frame,
                 time,
-                activeSource.current,
+                source,
                 listen,
                 studio.input.down,
+                preview,
               );
               return true;
             } catch {

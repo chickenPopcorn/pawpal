@@ -9,8 +9,12 @@ const fake = vi.hoisted(() => ({
   notes: [] as Song["notes"],
   song: null as unknown as Song,
   settings: { names: false, mode: "listen" },
-  practice: { hit: new Set(), missed: new Set() },
-  transport: { playing: false },
+  practice: {
+    groups: [] as { start: number; notes: Song["notes"] }[],
+    hit: new Set(),
+    missed: new Set(),
+  },
+  transport: { playing: false, speed: 1 },
   input: { down: new Set<number>(), sounding: new Set<number>() },
   position: 0,
   get livePosition() {
@@ -81,6 +85,10 @@ beforeEach(() => {
   fake.notes = song.notes;
   fake.song = song;
   fake.position = 0;
+  fake.practice.groups = song.notes.map((n) => ({
+    start: n.start,
+    notes: [n],
+  }));
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -148,6 +156,7 @@ it("draws the current position and releases the renderer on fallback", async () 
   const canvas = box.querySelector<HTMLCanvasElement>(
     "[data-testid=waterfall]",
   )!;
+  expect(view.draw.mock.lastCall?.[6]).toEqual([0, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
   fake.position = 1.25;
   fake.notes = [song.notes[1]];
   await mount();
@@ -161,6 +170,7 @@ it("draws the current position and releases the renderer on fallback", async () 
     }),
     true,
     fake.input.down,
+    undefined,
   );
   const before = view.draw.mock.calls.length;
   await mount();

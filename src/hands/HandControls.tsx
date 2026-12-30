@@ -43,7 +43,7 @@ export const HandControls = memo(function HandControls({
         className="combined-toggle"
         aria-pressed={enabled}
         aria-disabled={!!unavailable || failed}
-        title={unavailable ?? "Show fingering on the piano"}
+        title={unavailable ?? "Show 3D hands and light the next fingers"}
         onClick={unavailable || failed ? undefined : onToggle}
       >
         <svg
@@ -83,7 +83,13 @@ export const HandControls = memo(function HandControls({
           Retry 3D piano
         </button>
       ) : (
-        <span className="hand-hint">{seconds} seconds ahead</span>
+        <span className="hand-hint">
+          {enabled &&
+            !partial &&
+            !correction &&
+            "Next fingers glow · Waterfall shows "}
+          {seconds} seconds ahead
+        </span>
       )}
     </div>
   );

@@ -19,6 +19,7 @@ export function scene(canvas: HTMLCanvasElement): {
     assignments: Assignments | null,
     listen: boolean,
     down: ReadonlySet<number>,
+    preview?: readonly number[],
   ): boolean | undefined;
   dispose(): void;
   release(): void;

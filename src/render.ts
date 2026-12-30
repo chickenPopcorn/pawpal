@@ -798,20 +798,34 @@ export function draw(
       c.fill();
     }
     if (waterfall?.hands && enhanced && !target) return;
+    // White-key labels can sit on the illuminated finger in Wait mode.
+    const labelInk =
+      waterfall && (light || (waterfall.hands && enhanced && !k.black))
+        ? "#17182e"
+        : input.down.has(k.pitch) || k.black || heard
+          ? "#fff"
+          : textColor;
+    const keyLabel = (text: string, y: number) => {
+      const center = x + w / 2;
+      // A raised black key can have both dark and glowing glass under its label.
+      if (waterfall?.hands && enhanced && k.black) {
+        c.save();
+        c.lineJoin = "round";
+        c.lineWidth = 2.5;
+        c.strokeStyle = labelInk === "#fff" ? "#17182e" : "#fff";
+        c.strokeText(text, center, y);
+        c.restore();
+      }
+      c.fillStyle = labelInk;
+      c.textAlign = "center";
+      c.fillText(text, center, y);
+    };
     const fingerNote = target || heard;
     const finger = fingerNote && suggestedFinger(fingerNote, hand ?? "off");
     if (finger && w > 18) {
-      c.fillStyle =
-        waterfall && light
-          ? "#17182e"
-          : input.down.has(k.pitch) || k.black || heard
-            ? "#fff"
-            : textColor;
       c.font = `700 ${Math.round(14 * labelScale)}px ${scoreFont}`;
-      c.textAlign = "center";
-      c.fillText(
+      keyLabel(
         String(finger),
-        x + w / 2,
         fall +
           (k.black
             ? keysOnly
@@ -824,17 +838,9 @@ export function draw(
       const name = noteName(k.pitch),
         size = fittedSize(c, name, Math.round(12 * labelScale), 700, w - 4);
       if (size >= MIN_LABEL) {
-        c.fillStyle =
-          waterfall && light
-            ? "#17182e"
-            : input.down.has(k.pitch) || k.black || heard
-              ? "#fff"
-              : textColor;
         c.font = `700 ${size}px ${scoreFont}`;
-        c.textAlign = "center";
-        c.fillText(
+        keyLabel(
           name,
-          x + w / 2,
           fall +
             (k.black
               ? keysOnly

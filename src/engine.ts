@@ -281,6 +281,10 @@ export class Practice {
         })),
     ];
   }
+  /** Early Rhythm presses already credited to the upcoming loop pass. */
+  get nextPassHits(): ReadonlySet<string> {
+    return this.nextHit;
+  }
   get gate() {
     return this.groups[this.gateIndex];
   }
