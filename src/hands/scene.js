@@ -120,8 +120,11 @@ varying vec3 N;
 uniform sampler2D piano;
 uniform vec2 size;
 uniform vec3 tint;
-uniform vec3 tips[5];
+uniform vec3 digits[20];
 uniform float strikes[5];
+uniform float preview[5];
+uniform bool hasPreview;
+uniform vec3 cueColor;
 ${studio}
 void main(){
   vec3 n=normalize(N);
@@ -139,7 +142,7 @@ void main(){
   vec3 cool=vec3(.50,.74,1.);
   // Clear in the middle, denser where the eye looks along the wall.
   float bright=dot(through,vec3(.333));
-  float over=smoothstep(.70,.05,bright);
+  float over=1.-smoothstep(.05,.70,bright);
   vec3 body=mix(vec3(.62,.74,.98),tint,.42);
   float dense=smoothstep(.12,.80,rim);
   vec3 col=through*mix(vec3(.80,.82,.86),body*.58,dense);
@@ -165,11 +168,35 @@ void main(){
   col+=white*glint*.62;
   col+=mix(tint,white,.6)*panel*.24;
   col+=mix(tint,cool,.55)*strip*.42;
+  // Each digit runs from knuckle to pad. Find the closest bone on the
+  // posed hand so a curled fingertip can still be read from above.
+  float cue=0., closest=1., reach=0.;
   for(int i=0;i<5;i++){
-    vec3 p=world-tips[i];
+    vec3 p=world-digits[i*4+3];
     float ds=dot(p,p);
     col+=strikes[i]*tint*(.31*exp(-ds*4.5)+.10*exp(-ds*1.1));
+    if(hasPreview){
+      for(int j=0;j<3;j++){
+        int k=i*4+j;
+        vec3 r=world-digits[k], bone=digits[k+1]-digits[k];
+        float u=clamp(dot(r,bone)/max(dot(bone,bone),.0001),0.,1.);
+        vec3 delta=r-u*bone;
+        float d=dot(delta,delta);
+        if(d<closest){
+          closest=d;
+          cue=preview[i];
+          // The thumb's first bone lies inside the palm.
+          reach=float(j)+u-(i==0 ? .65 : 0.);
+        }
+      }
+    }
   }
+  float glow=cue*(1.-smoothstep(.15,.24,closest));
+  float cap=glow*smoothstep(.15,.95,reach);
+  vec3 litGlass=cueColor*(.76+.27*lit)+white*(.1*lamp+.3*outer+.03);
+  col=mix(col,litGlass,.72*cap);
+  col+=cueColor*cap*(.23*inner+.05*reach);
+  col+=glow*.34*white*(1.-smoothstep(.015,.07,abs(reach-.8)));
   col=col/(1.+max(vec3(0.),col-.89)*.74);
   gl_FragColor=vec4(col,1.);
 }`;
@@ -295,8 +322,15 @@ function buildKeyboard(gl, canvas, song) {
         piano: { value: target.texture },
         size: { value: size },
         tint: { value: colorVec(s) },
-        tips: { value: Array.from({ length: 5 }, () => new T.Vector3()) },
+        digits: { value: Array.from({ length: 20 }, () => new T.Vector3()) },
         strikes: { value: Array(5).fill(0) },
+        preview: { value: Array(5).fill(0) },
+        hasPreview: { value: false },
+        cueColor: {
+          value: s
+            ? new T.Vector3(0.55, 0.27, 1)
+            : new T.Vector3(0, 0.81, 0.66),
+        },
       },
     });
     const mesh = new T.Mesh(surf.geometry, mat);
@@ -380,7 +414,7 @@ function buildKeyboard(gl, canvas, song) {
     S.restore();
   }
   let previous;
-  function draw({ geometry, lights }, t, source, listen, down) {
+  function draw({ geometry, lights }, t, source, listen, down, preview) {
     const resized = resize(geometry);
     // Without hands, the keybed only changes at a press, release or resize.
     if (
@@ -434,10 +468,17 @@ function buildKeyboard(gl, canvas, song) {
             resurface(frame, (projection.bottom - 2.6 * sin) / cos);
             mesh.position.x = hand.x;
             mesh.visible = true;
-            hand.fingers.forEach(({ tip, hit }, i) => {
-              mat.uniforms.tips.value[i].set(...tip);
+            hand.fingers.forEach(({ hit }, i) => {
+              frame.digits[i].forEach((joint, j) => {
+                mat.uniforms.digits.value[i * 4 + j]
+                  .copy(joint)
+                  .add(mesh.position);
+              });
+              mat.uniforms.preview.value[i] = preview?.[side * 5 + i] ?? 0;
               mat.uniforms.strikes.value[i] = hit;
             });
+            mat.uniforms.hasPreview.value =
+              mat.uniforms.preview.value.some(Boolean);
             castShadow(frame, mesh.position.x, ratio);
           } catch {
             if (hands[side]) hands[side].mesh.visible = false;

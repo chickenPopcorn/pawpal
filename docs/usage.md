@@ -132,6 +132,11 @@ the available fingering. In Wait for me and Rhythm they hover until you play.
 A held target alone does not press a key. A finger can lift before a sustained
 note stops sounding.
 
+The next fingers glow up to half a second before you play, teal for the left
+hand and lavender for the right. For a chord, look for all the glowing fingers.
+In **Wait for me**, keep the keys held together. A finger lights up again if
+you let go before the chord is complete.
+
 When a part lacks fingering, the piano still works. The switch explains when
 no demonstration is available. If just one hand cannot reach a chord, its
 animation skips that passage. The teacher duet never gets a student hand.

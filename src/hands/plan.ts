@@ -527,7 +527,8 @@ export function assignments(song: Song, selected = song.notes) {
       for (const target of targets) if (target) notes.push(target);
     }
   }
-  return { width, keys, notes, gaps };
+  const byId = new Map(notes.map((n) => [n.note.id, n]));
+  return { width, keys, notes, gaps, byId };
 }
 export type Assignments = ReturnType<typeof assignments>;
 

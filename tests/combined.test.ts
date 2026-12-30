@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { Practice } from "../src/engine";
+import { nextFingers } from "../src/hands/preview";
 import {
   assignments,
   instrument,
@@ -323,5 +325,111 @@ describe("waterfall key states", () => {
         expect(pianoKeyAt(s, x, height - 1, height, width)).toBeUndefined();
       }
     }
+  });
+});
+
+describe("Next finger lights", () => {
+  function guide(
+    notes: Note[],
+    selection = notes,
+    practice = new Practice(selection),
+  ) {
+    const source = assignments(batch(notes), selection);
+    const down = new Set<number>();
+    const frame = (
+      time: number,
+      changes: Partial<Parameters<typeof nextFingers>[2]> = {},
+    ) =>
+      nextFingers(source, practice, {
+        time,
+        mode: "listen",
+        playing: true,
+        speed: 1,
+        down,
+        reducedMotion: false,
+        ...changes,
+      });
+    const lit = (...args: Parameters<typeof frame>) =>
+      frame(...args)?.flatMap((v, i) =>
+        v ? [i < 5 ? "L" + (i + 1) : "R" + (i - 4)] : [],
+      ) ?? [];
+    return { frame, lit, practice, down };
+  }
+
+  it("follows the next attack at speed, including a paused seek and a sustained note", () => {
+    const { frame, lit } = guide([
+      event(60, 1, 1, "right", 1),
+      event(62, 1.25, 2),
+    ]);
+    expect(lit(0.6, { speed: 0.5 })).toEqual([]);
+    expect(lit(0.45, { speed: 1.4 })).toEqual(["R1"]);
+    expect(frame(0.56)?.[5]).toBeCloseTo(0.5);
+    expect(frame(0.56, { reducedMotion: true })?.[5]).toBe(1);
+    expect(lit(1, { playing: false })).toEqual(["R1"]);
+    expect(lit(1)).toEqual(["R2"]);
+    expect(lit(1.25)).toEqual([]);
+    expect(lit(0.9)).toEqual(["R1"]);
+  });
+
+  it("follows Wait through a wrong note, partial chord, early release and repeated pitch", () => {
+    const { lit, practice, down } = guide([
+      event(48, 0, 5, "left"),
+      event(60, 0, 1),
+      event(64, 0, 3),
+      event(60, 0.3, 1),
+    ]);
+    const press = (pitch: number) => {
+      down.add(pitch);
+      practice.input(pitch, 0, "wait", 0.2, 1, down);
+    };
+    const show = () => lit(0, { mode: "wait" });
+    press(62);
+    expect(show()).toEqual(["L5", "R1", "R3"]);
+    press(60);
+    expect(show()).toEqual(["L5", "R3"]);
+    down.delete(60);
+    expect(show()).toEqual(["L5", "R1", "R3"]);
+    press(48);
+    press(60);
+    press(64);
+    expect(show()).toEqual(["R1"]);
+  });
+
+  it("only prompts the remaining Rhythm notes after early hits", () => {
+    const { lit, practice, down } = guide([
+      event(60, 1, 1),
+      event(64, 1, 3),
+      event(67, 1.3, 5),
+    ]);
+    practice.input(60, 0.95, "rhythm", 0.2, 1, down);
+    expect(lit(0.95, { mode: "rhythm" })).toEqual(["R3"]);
+    practice.input(64, 0.95, "rhythm", 0.2, 1, down);
+    expect(lit(0.95, { mode: "rhythm" })).toEqual(["R5"]);
+  });
+
+  it("never guesses a missing assignment or cues accompaniment", () => {
+    const left = event(48, 1, 5, "left");
+    const right = event(60, 1, 1);
+    const missing = { ...event(62, 1.15, 2), finger: undefined };
+    const later = event(65, 1.3, 4);
+    const { lit } = guide(
+      [left, right, missing, later],
+      [right, missing, later],
+    );
+    expect(lit(0.85)).toEqual(["R1"]);
+    expect(lit(1.1)).toEqual([]);
+    expect(lit(1.2)).toEqual(["R4"]);
+  });
+
+  it("respects passage boundaries and resets the Wait cue when a loop wraps", () => {
+    const first = event(60, 1, 1);
+    const notes = [first, event(64, 2, 3)];
+    const practice = new Practice([first], [1, 2]);
+    const { lit } = guide(notes, notes, practice);
+    practice.input(60, 1, "wait", 0.2, 1, new Set([60]));
+    expect(lit(1.8, { mode: "wait" })).toEqual([]);
+    expect(lit(1.8)).toEqual([]);
+    practice.wrap();
+    expect(lit(1, { mode: "wait" })).toEqual(["R1"]);
   });
 });
