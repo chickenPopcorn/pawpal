@@ -18,22 +18,34 @@ export function nextFingers(
   practice: Practice,
   { time, mode, speed, playing, down, reducedMotion }: PreviewFrame,
 ) {
-  const { groups, hit } = practice;
+  const { groups, loop } = practice;
+  let hit: ReadonlySet<string> = practice.hit;
+  let offset = 0;
   let group = practice.gate;
   if (mode !== "wait") {
     // A paused seek previews the attack at the cursor. Once it sounds,
     // point to the following attack, even if the first note is sustaining.
-    let index = playing
+    const index = playing
       ? lastIndexAtOrBefore(groups, "start", time) + 1
       : firstIndexAtOrAfter(groups, "start", time - 0.001);
-    if (mode === "rhythm") {
-      while (groups[index]?.notes.every((n) => hit.has(n.id))) index++;
+    function nextAttack(i: number) {
+      if (mode === "rhythm") {
+        while (groups[i]?.notes.every((n) => hit.has(n.id))) i++;
+      }
+      return groups[i];
     }
-    group = groups[index];
+    group = nextAttack(index);
+    // A loop has no count-in between passes. Preview its opening chord
+    // before the wrap, using only hits credited to the upcoming pass.
+    if (!group && playing && loop) {
+      offset = loop[1] - loop[0];
+      hit = practice.nextPassHits;
+      group = nextAttack(0);
+    }
   }
   if (!group) return;
   // Half a second of real time, independent of playback speed.
-  const remaining = (group.start - time) / speed;
+  const remaining = (group.start + offset - time) / speed;
   if (remaining >= 0.5) return;
   const intensity = reducedMotion ? 1 : Math.min(1, (0.5 - remaining) / 0.12);
   const fingers = Array<number>(10).fill(0);

@@ -410,12 +410,14 @@ describe("Next finger lights", () => {
   it("never guesses a missing assignment or cues accompaniment", () => {
     const left = event(48, 1, 5, "left");
     const right = event(60, 1, 1);
-    const missing = { ...event(62, 1.15, 2), finger: undefined };
+    const missing = { ...event(62, 1.15, 2, "right", 0.04), finger: undefined };
     const later = event(65, 1.3, 4);
-    const { lit } = guide(
-      [left, right, missing, later],
-      [right, missing, later],
-    );
+    const notes = [left, right, missing, later];
+    const selection = [right, missing, later];
+    const { lit } = guide(notes, selection);
+    const song = batch(notes);
+    const plan = prepare(song, assignments(song, selection));
+    expect(demonstration(plan, 1.2, true, new Set())[1]).toBeDefined();
     expect(lit(0.85)).toEqual(["R1"]);
     expect(lit(1.1)).toEqual([]);
     expect(lit(1.2)).toEqual(["R4"]);
@@ -428,8 +430,40 @@ describe("Next finger lights", () => {
     const { lit } = guide(notes, notes, practice);
     practice.input(60, 1, "wait", 0.2, 1, new Set([60]));
     expect(lit(1.8, { mode: "wait" })).toEqual([]);
-    expect(lit(1.8)).toEqual([]);
+    expect(lit(1.8, { playing: false })).toEqual([]);
     practice.wrap();
     expect(lit(1, { mode: "wait" })).toEqual(["R1"]);
+  });
+
+  it.each(["listen", "rhythm"] as const)(
+    "previews the first attack across the loop boundary in %s",
+    (mode) => {
+      const notes = [event(60, 1, 1), event(64, 1.3, 3)];
+      const { lit } = guide(notes, notes, new Practice(notes, [1, 2]));
+      expect(lit(1.8, { mode, speed: 0.25 })).toEqual([]);
+      expect(lit(1.8, { mode, playing: false })).toEqual([]);
+      expect(lit(1.8, { mode })).toEqual(["R1"]);
+      expect(lit(1, { mode })).toEqual(["R3"]);
+    },
+  );
+
+  it("keeps early Rhythm credit separate for each pass of a loop", () => {
+    const notes = [event(60, 1.05, 1), event(64, 1.05, 3), event(67, 1.3, 5)];
+    const { lit, practice, down } = guide(
+      notes,
+      notes,
+      new Practice(notes, [1, 2]),
+    );
+    const mode = "rhythm";
+    practice.input(60, 1.05, mode, 0.2, 1, down);
+    expect(lit(1.9, { mode })).toEqual(["R1", "R3"]);
+    practice.input(60, 1.95, mode, 0.2, 1, down);
+    expect(lit(1.95, { mode })).toEqual(["R3"]);
+    practice.wrap();
+    expect(lit(1, { mode })).toEqual(["R3"]);
+    practice.input(64, 1.05, mode, 0.2, 1, down);
+    practice.input(60, 1.95, mode, 0.2, 1, down);
+    practice.input(64, 1.96, mode, 0.2, 1, down);
+    expect(lit(1.96, { mode })).toEqual(["R5"]);
   });
 });
