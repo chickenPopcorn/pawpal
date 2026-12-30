@@ -342,6 +342,7 @@ describe("Next finger lights", () => {
     ) =>
       nextFingers(source, practice, {
         time,
+        scoreTime: time,
         mode: "listen",
         playing: true,
         speed: 1,
@@ -457,8 +458,11 @@ describe("Next finger lights", () => {
     const mode = "rhythm";
     practice.input(60, 1.05, mode, 0.2, 1, down);
     expect(lit(1.9, { mode })).toEqual(["R1", "R3"]);
+    // The audio clock can wrap one frame before the scoring tick.
+    expect(lit(1.005, { mode, scoreTime: 1.99 })).toEqual(["R1", "R3"]);
     practice.input(60, 1.95, mode, 0.2, 1, down);
     expect(lit(1.95, { mode })).toEqual(["R3"]);
+    expect(lit(1.005, { mode, scoreTime: 1.99 })).toEqual(["R3"]);
     practice.wrap();
     expect(lit(1, { mode })).toEqual(["R3"]);
     practice.input(64, 1.05, mode, 0.2, 1, down);

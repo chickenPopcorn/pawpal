@@ -4,6 +4,7 @@ import type { Assignments } from "./plan";
 
 interface PreviewFrame {
   time: number;
+  scoreTime: number;
   mode: Mode;
   speed: number;
   playing: boolean;
@@ -16,10 +17,14 @@ interface PreviewFrame {
 export function nextFingers(
   source: Assignments,
   practice: Practice,
-  { time, mode, speed, playing, down, reducedMotion }: PreviewFrame,
+  { time, scoreTime, mode, speed, playing, down, reducedMotion }: PreviewFrame,
 ) {
   const { groups, loop } = practice;
-  let hit: ReadonlySet<string> = practice.hit;
+  // Audio can enter a new pass just before the scoring tick calls wrap().
+  const wrapped = mode === "rhythm" && playing && loop && time < scoreTime;
+  let hit: ReadonlySet<string> | undefined = wrapped
+    ? practice.nextPassHits
+    : practice.hit;
   let offset = 0;
   let group = practice.gate;
   if (mode !== "wait") {
@@ -30,7 +35,7 @@ export function nextFingers(
       : firstIndexAtOrAfter(groups, "start", time - 0.001);
     function nextAttack(i: number) {
       if (mode === "rhythm") {
-        while (groups[i]?.notes.every((n) => hit.has(n.id))) i++;
+        while (groups[i]?.notes.every((n) => hit?.has(n.id))) i++;
       }
       return groups[i];
     }
@@ -39,7 +44,7 @@ export function nextFingers(
     // before the wrap, using only hits credited to the upcoming pass.
     if (!group && playing && loop) {
       offset = loop[1] - loop[0];
-      hit = practice.nextPassHits;
+      hit = wrapped ? undefined : practice.nextPassHits;
       group = nextAttack(0);
     }
   }
@@ -52,7 +57,8 @@ export function nextFingers(
   for (const note of group.notes) {
     // Wait requires all pitches down together. Releasing one early must
     // bring its light back, and a held key cannot count for a repeated note.
-    if (hit.has(note.id) && (mode !== "wait" || down.has(note.pitch))) continue;
+    if (hit?.has(note.id) && (mode !== "wait" || down.has(note.pitch)))
+      continue;
     const strike = source.byId.get(note.id);
     if (strike) fingers[strike.s * 5 + strike.index] = intensity;
   }

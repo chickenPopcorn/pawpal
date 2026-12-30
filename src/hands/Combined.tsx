@@ -133,6 +133,7 @@ export function Combined({
               const preview = source
                 ? nextFingers(source, studio.practice, {
                     time,
+                    scoreTime: studio.position,
                     mode: studio.settings.mode,
                     speed: studio.transport.speed,
                     playing: studio.transport.playing,
